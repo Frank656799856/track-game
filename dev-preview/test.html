@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>轨道跑酷 · 抖音小游戏 浏览器预览（tt mock）</title>
+    <link rel="icon" href="data:,">
+    <style>
+        html, body { margin: 0; height: 100%; background: #111; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+        #phone { width: 375px; height: 667px; position: relative; box-shadow: 0 0 40px rgba(0, 255, 255, 0.25); border-radius: 8px; overflow: hidden; background: #000; }
+        canvas { display: block; }
+        #note { position: fixed; left: 12px; top: 10px; color: #0af; font: 12px monospace; opacity: .7; }
+    </style>
+</head>
+<body>
+    <div id="phone"></div>
+    <div id="note">dev-preview：window.tt mock + 375x667 手机画布</div>
+    <script>
+    // ==================== window.tt mock ====================
+    // 模拟抖音小游戏运行时：首次 createCanvas 返回真实屏幕画布（真 WebGL），
+    // 之后返回离屏画布；触摸/键盘事件映射到 tt.onTouch*/tt.onKeyDown 回调。
+    (function () {
+        var W = 375, H = 667;
+        var DPR = Math.min(window.devicePixelRatio || 1, 2);
+        var mainCanvasCreated = false;
+        var listeners = { touchstart: [], touchmove: [], touchend: [], keydown: [], keyup: [] };
+
+        function stubAudio() {
+            return {
+                src: '', volume: 1, loop: false, autoplay: false, duration: 0, currentTime: 0,
+                play: function () {}, pause: function () {}, stop: function () {}, seek: function () {},
+                destroy: function () {},
+                onCanplay: function () {}, onPlay: function () {}, onEnded: function () {}, onError: function () {},
+                offCanplay: function () {}, offPlay: function () {}, offEnded: function () {}, offError: function () {}
+            };
+        }
+
+        window.tt = {
+            getSystemInfoSync: function () {
+                return { windowWidth: W, windowHeight: H, devicePixelRatio: DPR, platform: 'devtools' };
+            },
+            createCanvas: function () {
+                if (!mainCanvasCreated) {
+                    mainCanvasCreated = true;
+                    var c = document.createElement('canvas');
+                    c.style.position = 'absolute';
+                    c.style.left = '0'; c.style.top = '0';
+                    c.style.width = W + 'px'; c.style.height = H + 'px';
+                    document.getElementById('phone').appendChild(c);
+                    bindTouch(c);
+                    return c;
+                }
+                // 离屏画布（UI 覆盖层用）
+                return document.createElement('canvas');
+            },
+            createImage: function () { return new Image(); },
+            createInnerAudioContext: function () { return stubAudio(); },
+            getFileSystemManager: function () {
+                return { readFileSync: function () { throw new Error('mock: 不支持文件系统'); } };
+            },
+            onTouchStart: function (cb) { listeners.touchstart.push(cb); },
+            onTouchMove: function (cb) { listeners.touchmove.push(cb); },
+            onTouchEnd: function (cb) { listeners.touchend.push(cb); },
+            onKeyDown: function (cb) { listeners.keydown.push(cb); },
+            onKeyUp: function (cb) { listeners.keyup.push(cb); },
+            onWindowResize: function (cb) { window.addEventListener('resize', cb); }
+        };
+
+        function fire(type, e) {
+            var ev = norm(e);
+            listeners[type].forEach(function (cb) {
+                try { cb(ev); } catch (err) { console.error('[tt mock] handler error:', err); }
+            });
+        }
+        function norm(e) {
+            var pts = e.touches && e.touches.length ? e.touches : (e.changedTouches || [{ clientX: e.clientX, clientY: e.clientY }]);
+            var arr = [];
+            for (var i = 0; i < pts.length; i++) {
+                arr.push({ identifier: i, clientX: pts[i].clientX, clientY: pts[i].clientY });
+            }
+            var changed = e.changedTouches && e.changedTouches.length ? e.changedTouches : pts;
+            var chArr = [];
+            for (var j = 0; j < changed.length; j++) {
+                chArr.push({ identifier: j, clientX: changed[j].clientX, clientY: changed[j].clientY });
+            }
+            return { touches: arr, changedTouches: chArr, timeStamp: e.timeStamp || 0 };
+        }
+        function bindTouch(canvas) {
+            // 鼠标 → 触摸映射（桌面调试）
+            var mouseDown = false;
+            canvas.addEventListener('mousedown', function (e) {
+                mouseDown = true;
+                fire('touchstart', { touches: [{ clientX: e.offsetX, clientY: e.offsetY }], changedTouches: [{ clientX: e.offsetX, clientY: e.offsetY }] });
+            });
+            canvas.addEventListener('mousemove', function (e) {
+                if (!mouseDown) return;
+                fire('touchmove', { touches: [{ clientX: e.offsetX, clientY: e.offsetY }], changedTouches: [{ clientX: e.offsetX, clientY: e.offsetY }] });
+            });
+            window.addEventListener('mouseup', function (e) {
+                if (!mouseDown) return;
+                mouseDown = false;
+                var rect = canvas.getBoundingClientRect();
+                fire('touchend', { touches: [], changedTouches: [{ clientX: e.clientX - rect.left, clientY: e.clientY - rect.top }] });
+            });
+            // 真实触摸事件（手机浏览器）
+            canvas.addEventListener('touchstart', function (e) { e.preventDefault(); fire('touchstart', e); }, { passive: false });
+            canvas.addEventListener('touchmove', function (e) { e.preventDefault(); fire('touchmove', e); }, { passive: false });
+            canvas.addEventListener('touchend', function (e) { e.preventDefault(); fire('touchend', e); }, { passive: false });
+        }
+        // 键盘映射（桌面调试主菜单/游戏内键盘操作）
+        window.addEventListener('keydown', function (e) {
+            listeners.keydown.forEach(function (cb) { cb({ key: e.key, code: e.code }); });
+        });
+        window.addEventListener('keyup', function (e) {
+            listeners.keyup.forEach(function (cb) { cb({ key: e.key, code: e.code }); });
+        });
+    })();
+    </script>
+    <script src="../libs/three.min.js"></script>
+    <script>
+    // ==================== 极简 CommonJS 加载器 ====================
+    // 让 src/*.js 以 require / module.exports 语义在浏览器中运行（与小游戏运行时一致）。
+    (function () {
+        var cache = {};
+        var currentModuleURL = location.href;
+        window.require = function (path) {
+            if (/three\.min\.js$/.test(path)) return window.THREE; // three 走全局
+            var key = new URL(path, currentModuleURL).href;
+            if (cache[key]) return cache[key].exports;
+            var mod = { exports: {} };
+            cache[key] = mod;
+            var xhr = new XMLHttpRequest();
+            xhr.open('GET', key, false); // 同步加载，仅本地预览用
+            xhr.send(null);
+            if (xhr.status !== 200 && xhr.status !== 0) throw new Error('加载模块失败: ' + path);
+            var fn = new Function('module', 'exports', 'require', xhr.responseText + '\n//# sourceURL=' + key);
+            var prev = currentModuleURL;
+            currentModuleURL = key;
+            try { fn(mod, mod.exports, window.require); } finally { currentModuleURL = prev; }
+            return mod.exports;
+        };
+        require('../libs/adapter.js');
+        require('../src/main.js');
+        // 调试探针：镜像 UI 当前界面（仅 dev-preview 用）
+        try {
+            var __ui = require('../src/ui.js');
+            window.__uiProbe = { screen: function () { return __ui.currentScreen(); } };
+        } catch (e) { window.__uiProbe = { error: String(e) }; }
+    })();
+    </script>
+</body>
+</html>

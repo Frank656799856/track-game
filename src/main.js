@@ -1,739 +1,12 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>轨道游戏 - Three.js</title>
-    <style>
-        body {
-            margin: 0;
-            padding: 0;
-            overflow: hidden;
-            background-color: #1a1a2e;
-        }
-        canvas {
-            display: block;
-        }
-        #speed-display {
-            position: absolute;
-            top: 20px;
-            left: 20px;
-            color: #00ffff;
-            font-family: 'Courier New', monospace;
-            font-size: 18px;
-            text-shadow: 0 0 10px #00ffff;
-        }
-        #distance-display {
-            position: absolute;
-            top: 50px;
-            left: 20px;
-            color: #00ff88;
-            font-family: 'Courier New', monospace;
-            font-size: 18px;
-            text-shadow: 0 0 10px #00ff88;
-        }
-        #score-display {
-            position: absolute;
-            top: 80px;
-            left: 20px;
-            color: #ffd700;
-            font-family: 'Courier New', monospace;
-            font-size: 18px;
-            text-shadow: 0 0 10px #ffd700;
-        }
-        #health-display {
-            position: absolute;
-            top: 110px;
-            left: 20px;
-            color: #ff4444;
-            font-family: 'Courier New', monospace;
-            font-size: 20px;
-            text-shadow: 0 0 10px #ff4444;
-        }
-        #track-display {
-            position: absolute;
-            top: 140px;
-            left: 20px;
-            color: #ffff00;
-            font-family: 'Courier New', monospace;
-            font-size: 16px;
-            text-shadow: 0 0 10px #ffff00;
-        }
-        #jump-hint {
-            position: absolute;
-            top: 110px;
-            left: 20px;
-            color: #ffffff;
-            font-family: 'Courier New', monospace;
-            font-size: 14px;
-            opacity: 0.6;
-        }
-        #jump-button {
-            position: absolute;
-            bottom: 30px;
-            right: 30px;
-            width: 90px;
-            height: 90px;
-            background: linear-gradient(145deg, #00aaff, #0066cc);
-            border: none;
-            border-radius: 50%;
-            color: white;
-            font-size: 16px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(0, 170, 255, 0.5);
-            user-select: none;
-            touch-action: manipulation;
-            z-index: 100;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 4px;
-        }
-        #jump-button .arrow {
-            width: 0;
-            height: 0;
-            border-left: 14px solid transparent;
-            border-right: 14px solid transparent;
-            border-bottom: 18px solid rgba(255, 255, 255, 0.7);
-            filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.5));
-        }
-        #jump-button .text {
-            font-size: 14px;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-        }
-        #jump-button:active {
-            transform: scale(0.95);
-            box-shadow: 0 2px 8px rgba(0, 170, 255, 0.5);
-        }
-        
-        /* ========== 气流跑道垂直移动按钮 ========== */
-        #airway-controls {
-            position: absolute;
-            bottom: 30px;
-            right: 30px;
-            display: flex;
-            flex-direction: column;
-            gap: 10px;
-            z-index: 100;
-        }
-        
-        #airway-up-button, #airway-down-button {
-            width: 90px;
-            height: 90px;
-            background: linear-gradient(145deg, #ff6600, #cc5500);
-            border: none;
-            border-radius: 50%;
-            color: white;
-            font-size: 16px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(255, 102, 0, 0.5);
-            user-select: none;
-            touch-action: manipulation;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 4px;
-        }
-        
-        #airway-up-button .arrow-up {
-            width: 0;
-            height: 0;
-            border-left: 14px solid transparent;
-            border-right: 14px solid transparent;
-            border-bottom: 18px solid rgba(255, 255, 255, 0.7);
-            filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.5));
-        }
-        
-        #airway-down-button .arrow-down {
-            width: 0;
-            height: 0;
-            border-left: 14px solid transparent;
-            border-right: 14px solid transparent;
-            border-top: 18px solid rgba(255, 255, 255, 0.7);
-            filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.5));
-        }
-        
-        #airway-up-button .text, #airway-down-button .text {
-            font-size: 14px;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-        }
-        
-        #airway-up-button:active, #airway-down-button:active {
-            transform: scale(0.95);
-            box-shadow: 0 2px 8px rgba(255, 102, 0, 0.5);
-        }
-        
-        /* ========== 射击按钮 ========== */
-        #shoot-button {
-            position: absolute;
-            bottom: 30px;
-            left: 30px;
-            width: 90px;
-            height: 90px;
-            background: linear-gradient(145deg, #ff0066, #cc0055);
-            border: none;
-            border-radius: 50%;
-            color: white;
-            font-size: 16px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(255, 0, 102, 0.5);
-            user-select: none;
-            touch-action: manipulation;
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            gap: 4px;
-            z-index: 100;
-        }
-        
-        #shoot-button .crosshair {
-            width: 24px;
-            height: 24px;
-            position: relative;
-        }
-        
-        #shoot-button .crosshair::before,
-        #shoot-button .crosshair::after {
-            content: '';
-            position: absolute;
-            background: rgba(255, 255, 255, 0.8);
-        }
-        
-        #shoot-button .crosshair::before {
-            width: 100%;
-            height: 3px;
-            top: 50%;
-            transform: translateY(-50%);
-        }
-        
-        #shoot-button .crosshair::after {
-            width: 3px;
-            height: 100%;
-            left: 50%;
-            transform: translateX(-50%);
-        }
-        
-        #shoot-button .text {
-            font-size: 14px;
-            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-        }
-        
-        #shoot-button:active {
-            transform: scale(0.95);
-            box-shadow: 0 2px 8px rgba(255, 0, 102, 0.5);
-        }
-        
-        /* ========== 金币飞行动画 ========== */
-        #coin-animation-container {
-            position: absolute;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            pointer-events: none;
-            z-index: 200;
-        }
-        
-        .flying-coin {
-            position: absolute;
-            width: 20px;
-            height: 20px;
-            background: linear-gradient(135deg, #ffd700 0%, #ffaa00 50%, #ffd700 100%);
-            border-radius: 50%;
-            box-shadow: 0 0 10px #ffd700, inset 0 0 5px rgba(255, 255, 255, 0.5);
-            font-size: 12px;
-            color: #8B4513;
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: bold;
-            animation: flyToScore 0.8s ease-out forwards;
-        }
-        
-        @keyframes flyToScore {
-            0% {
-                transform: scale(1);
-                opacity: 1;
-            }
-            50% {
-                transform: scale(1.2);
-                opacity: 0.8;
-            }
-            100% {
-                transform: scale(0.5);
-                opacity: 0;
-            }
-        }
-        
-        @media (max-width: 768px) {
-            #speed-display, #distance-display, #score-display, #health-display, #track-display {
-                font-size: 14px;
-                left: 10px;
-            }
-            #speed-display {
-                top: 10px;
-            }
-            #distance-display {
-                top: 35px;
-            }
-            #score-display {
-                top: 60px;
-            }
-            #health-display {
-                top: 85px;
-                font-size: 16px;
-            }
-            #track-display {
-                top: 110px;
-            }
-            #jump-hint {
-                display: none;
-            }
-            #jump-button {
-                width: 80px;
-                height: 80px;
-                bottom: 25px;
-                right: 25px;
-            }
-            #jump-button .arrow {
-                width: 0;
-                height: 0;
-                border-left: 12px solid transparent;
-                border-right: 12px solid transparent;
-                border-bottom: 16px solid rgba(255, 255, 255, 0.7);
-            }
-            #jump-button .text {
-                font-size: 12px;
-            }
-        }
-        @media (max-width: 480px) {
-            #jump-button {
-                width: 70px;
-                height: 70px;
-                bottom: 20px;
-                right: 20px;
-            }
-            #jump-button .arrow {
-                border-left: 10px solid transparent;
-                border-right: 10px solid transparent;
-                border-bottom: 14px solid rgba(255, 255, 255, 0.7);
-            }
-            #jump-button .text {
-                font-size: 11px;
-            }
-        }
-        @media (min-width: 769px) {
-            #jump-button:hover {
-                transform: scale(1.05);
-                box-shadow: 0 6px 20px rgba(0, 170, 255, 0.6);
-            }
-        }
+// ========== 轨道跑酷 · 抖音小游戏版游戏本体 ==========
+// 由 index.html 的游戏 JS 剥离而来；仅替换壳层（UI/音频/输入/入口），
+// 游戏数值、物理与关卡逻辑保持原样未动。
+'use strict';
+const THREE = require('../libs/three.min.js');
+const ui = require('./ui.js');
+const gallery = require('./gallery.js');
+const audio = require('./audio.js');
 
-        /* ========== 暂停按钮 ========== */
-        #pause-button {
-            position: absolute;
-            top: 20px;
-            right: 20px;
-            width: 50px;
-            height: 50px;
-            background: linear-gradient(145deg, #ffaa00, #cc6600);
-            border: none;
-            border-radius: 50%;
-            color: white;
-            font-size: 20px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 15px rgba(255, 170, 0, 0.5);
-            user-select: none;
-            touch-action: manipulation;
-            z-index: 100;
-            display: none;
-            align-items: center;
-            justify-content: center;
-            transition: all 0.2s ease;
-        }
-
-        #pause-button.show {
-            display: flex;
-        }
-
-        #pause-button:active {
-            transform: scale(0.95);
-            box-shadow: 0 2px 8px rgba(255, 170, 0, 0.5);
-        }
-
-        #pause-button .pause-icon {
-            display: flex;
-            gap: 3px;
-        }
-
-        #pause-button .pause-icon span {
-            width: 4px;
-            height: 16px;
-            background: white;
-            border-radius: 2px;
-        }
-
-        #pause-hint {
-            position: absolute;
-            bottom: 30px;
-            right: 30px;
-            color: #ffff00;
-            font-family: 'Courier New', monospace;
-            font-size: 14px;
-            opacity: 0.7;
-            text-shadow: 0 0 10px #ffff00;
-            z-index: 100;
-            display: none;
-        }
-
-        #pause-hint.show {
-            display: block;
-        }
-
-        /* ========== 加载界面 ========== */
-        #loading-screen {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: linear-gradient(135deg, #0a0a1a 0%, #1a1a3a 100%);
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 1000;
-            transition: opacity 0.5s ease;
-        }
-
-        #loading-screen.hidden {
-            opacity: 0;
-            pointer-events: none;
-        }
-
-        #loading-title {
-            font-family: 'Courier New', monospace;
-            font-size: 48px;
-            color: #00ffff;
-            text-shadow: 0 0 20px #00ffff, 0 0 40px #00ffff;
-            margin-bottom: 50px;
-            animation: pulse 2s infinite;
-        }
-
-        @keyframes pulse {
-            0%, 100% { opacity: 1; }
-            50% { opacity: 0.7; }
-        }
-
-        #progress-container {
-            width: 300px;
-            height: 8px;
-            background: rgba(255, 255, 255, 0.1);
-            border-radius: 4px;
-            overflow: hidden;
-            margin-bottom: 20px;
-        }
-
-        #progress-bar {
-            width: 0%;
-            height: 100%;
-            background: linear-gradient(90deg, #00ffff, #00ff88);
-            border-radius: 4px;
-            transition: width 0.3s ease;
-            box-shadow: 0 0 10px #00ffff;
-        }
-
-        #progress-text {
-            font-family: 'Courier New', monospace;
-            font-size: 16px;
-            color: #ffffff;
-            opacity: 0.7;
-        }
-
-        /* ========== 主菜单界面 ========== */
-        #main-menu {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 10, 26, 0.95);
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 900;
-        }
-
-        #main-menu.show {
-            display: flex;
-        }
-
-        #game-title {
-            font-family: 'Courier New', monospace;
-            font-size: 64px;
-            color: #00ffff;
-            text-shadow: 0 0 30px #00ffff;
-            margin-bottom: 20px;
-        }
-
-        #game-subtitle {
-            font-family: 'Courier New', monospace;
-            font-size: 18px;
-            color: #00ff88;
-            margin-bottom: 60px;
-            opacity: 0.8;
-        }
-
-        /* 菜单按钮基础样式 */
-        .menu-button {
-            width: 200px;
-            height: 60px;
-            background: linear-gradient(145deg, #00aaff, #0066cc);
-            border: none;
-            border-radius: 30px;
-            color: white;
-            font-size: 20px;
-            font-family: 'Courier New', monospace;
-            font-weight: bold;
-            cursor: pointer;
-            box-shadow: 0 4px 20px rgba(0, 170, 255, 0.5);
-            margin: 10px;
-            transition: all 0.3s ease;
-        }
-
-        .menu-button:hover {
-            transform: scale(1.05);
-            box-shadow: 0 6px 25px rgba(0, 170, 255, 0.7);
-        }
-
-        .menu-button:active {
-            transform: scale(0.95);
-        }
-
-        #controls-info {
-            margin-top: 40px;
-            font-family: 'Courier New', monospace;
-            font-size: 14px;
-            color: #ffffff;
-            opacity: 0.6;
-            text-align: center;
-            line-height: 2;
-        }
-
-        /* ========== 暂停界面 ========== */
-        #pause-screen {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 10, 26, 0.85);
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 800;
-        }
-
-        #pause-screen.show {
-            display: flex;
-        }
-
-        #pause-title {
-            font-family: 'Courier New', monospace;
-            font-size: 56px;
-            color: #ffff00;
-            text-shadow: 0 0 20px #ffff00;
-            margin-bottom: 50px;
-        }
-
-        /* ========== 结束界面 ========== */
-        #gameover-screen {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 10, 26, 0.9);
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 800;
-        }
-
-        #gameover-screen.show {
-            display: flex;
-        }
-
-        #gameover-title {
-            font-family: 'Courier New', monospace;
-            font-size: 64px;
-            color: #ff4444;
-            text-shadow: 0 0 30px #ff4444;
-            margin-bottom: 30px;
-        }
-
-        #gameover-score, #gameover-distance, #gameover-coins {
-            font-family: 'Courier New', monospace;
-            font-size: 28px;
-            color: #ffffff;
-            text-shadow: 0 0 10px #00ffff;
-            margin-bottom: 15px;
-        }
-
-        #gameover-score {
-            color: #ffd700;
-            text-shadow: 0 0 15px #ffd700;
-        }
-
-        /* ========== 倒计时界面 ========== */
-        #countdown-screen {
-            position: fixed;
-            top: 0;
-            left: 0;
-            width: 100%;
-            height: 100%;
-            background: rgba(10, 10, 26, 0.7);
-            display: none;
-            flex-direction: column;
-            align-items: center;
-            justify-content: center;
-            z-index: 850;
-        }
-
-        #countdown-screen.show {
-            display: flex;
-        }
-
-        #countdown-number {
-            font-family: 'Courier New', monospace;
-            font-size: 120px;
-            color: #00ffff;
-            text-shadow: 0 0 30px #00ffff, 0 0 60px #00ffff;
-            animation: countdownPulse 1s ease-in-out;
-        }
-
-        @keyframes countdownPulse {
-            0% {
-                transform: scale(0.5);
-                opacity: 0;
-            }
-            50% {
-                transform: scale(1.2);
-                opacity: 1;
-            }
-            100% {
-                transform: scale(1);
-                opacity: 1;
-            }
-        }
-    </style>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-</head>
-<body>
-    <!-- 加载界面 -->
-    <div id="loading-screen">
-        <div id="loading-title">轨道跑酷</div>
-        <div id="progress-container">
-            <div id="progress-bar"></div>
-        </div>
-        <div id="progress-text">加载中...</div>
-    </div>
-
-    <!-- 主菜单界面 -->
-    <div id="main-menu">
-        <div id="game-title">轨道跑酷</div>
-        <div id="game-subtitle">极限挑战 · 无限可能</div>
-        <button id="start-button" class="menu-button">开始游戏</button>
-        <!-- 联机大厅指向本地服务 localhost:5621，公网部署不可用，故隐藏 -->
-        <button id="multiplayer-button" class="menu-button" style="display:none">联机大厅</button>
-        <button id="gallery-button" class="menu-button">障碍物图鉴</button>
-        <button id="fullscreen-button" class="menu-button">全屏模式</button>
-        <div id="controls-info">
-            <div>按 A/D 或 ←/→ 切换轨道</div>
-            <div>按 空格 或 点击按钮 跳跃</div>
-            <div>按 P 键暂停游戏</div>
-            <div>按 F 键全屏</div>
-        </div>
-    </div>
-
-    <!-- 暂停界面 -->
-    <div id="pause-screen">
-        <div id="pause-title">游戏暂停</div>
-        <button id="resume-button" class="menu-button">继续游戏</button>
-        <button id="quit-button" class="menu-button">返回主菜单</button>
-    </div>
-
-    <!-- 结束界面 -->
-    <div id="gameover-screen">
-        <div id="gameover-title">游戏结束</div>
-        <div id="gameover-score">积分: 0</div>
-        <div id="gameover-distance">距离: 0米</div>
-        <div id="gameover-coins">金币: 0</div>
-        <button id="restart-button" class="menu-button">重新开始</button>
-        <button id="menu-button" class="menu-button">返回主菜单</button>
-    </div>
-
-    <!-- 倒计时界面 -->
-    <div id="countdown-screen">
-        <div id="countdown-number">3</div>
-    </div>
-
-    <!-- 游戏界面 -->
-    <div id="speed-display">速度: 1格/秒</div>
-    <div id="distance-display">距离: 0米</div>
-    <div id="score-display">积分: 0</div>
-    <div id="health-display">生命: ❤️❤️❤️❤️❤️</div>
-    <div id="track-display">当前轨道: 中</div>
-    <div id="jump-hint">按 空格键 或点击按钮 跳跃</div>
-    <button id="jump-button">
-        <span class="arrow"></span>
-        <span class="text">跳跃</span>
-    </button>
-    
-    <!-- 气流跑道垂直移动按钮 -->
-    <div id="airway-controls" style="display: none;">
-        <button id="airway-up-button">
-            <span class="arrow-up"></span>
-            <span class="text">上升</span>
-        </button>
-        <button id="airway-down-button">
-            <span class="arrow-down"></span>
-            <span class="text">下降</span>
-        </button>
-    </div>
-    
-    <!-- 射击按钮 -->
-    <button id="shoot-button">
-        <span class="crosshair"></span>
-        <span class="text">射击</span>
-    </button>
-    
-    <!-- 金币飞行动画容器 -->
-    <div id="coin-animation-container"></div>
-    
-    <button id="pause-button">
-        <div class="pause-icon">
-            <span></span>
-            <span></span>
-        </div>
-    </button>
-    <div id="pause-hint">按 P 暂停</div>
-    <canvas id="canvas"></canvas>
-    <script>
         // ========== 游戏设置总览（所有可调整参数）==========
         const GAME_CONFIG = {
             // ========== 玩家设置 ==========
@@ -969,7 +242,7 @@
         const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
         camera.position.set(0, 3, 6);
 
-        const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
+        const renderer = new THREE.WebGLRenderer({ canvas: window.__mainCanvas, antialias: true });
         renderer.setSize(window.innerWidth, window.innerHeight);
         renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
@@ -2886,96 +2159,9 @@ let nextDownwardAirflowDistance = 0;
             keysPressed: {}         // 按键状态跟踪
         };
 
-        // 音效系统
-        const audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        const sounds = {};
-        const soundUrls = {
-            pickupCoin: 'sounds/pickupCoin.wav',
-            jump: 'sounds/jump.wav',
-            explosion: 'sounds/explosion.wav',
-            laserShoot: 'sounds/laserShoot.wav',
-            pickupBoost: 'sounds/pickupBoost.wav'
-        };
-
-        // 加载音效（带超时机制）
-        async function loadSounds() {
-            const timeout = 3000; // 每个音效加载超时时间（毫秒）
-            
-            async function fetchWithTimeout(url, ms) {
-                const controller = new AbortController();
-                const timeoutId = setTimeout(() => controller.abort(), ms);
-                try {
-                    const response = await fetch(url, { signal: controller.signal });
-                    clearTimeout(timeoutId);
-                    return response;
-                } catch (error) {
-                    clearTimeout(timeoutId);
-                    throw error;
-                }
-            }
-            
-            for (const [name, url] of Object.entries(soundUrls)) {
-                try {
-                    const response = await fetchWithTimeout(url, timeout);
-                    if (!response.ok) {
-                        throw new Error(`加载失败: ${response.status}`);
-                    }
-                    const arrayBuffer = await response.arrayBuffer();
-                    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-                    sounds[name] = audioBuffer;
-                    console.log(`音效 ${name} 加载成功`);
-                } catch (error) {
-                    console.warn(`音效 ${name} 加载失败:`, error.message);
-                    sounds[name] = null;
-                }
-            }
-        }
-
-        // 播放音效（带失败检查）
-        function playSound(name, volume = 0.5) {
-            if (!sounds[name]) {
-                return; // 音效未加载或加载失败，静默返回
-            }
-            
-            try {
-                const source = audioContext.createBufferSource();
-                source.buffer = sounds[name];
-                
-                const gainNode = audioContext.createGain();
-                gainNode.gain.value = volume;
-                
-                source.connect(gainNode);
-                gainNode.connect(audioContext.destination);
-                
-                source.start();
-            } catch (error) {
-                console.warn(`播放音效 ${name} 失败:`, error.message);
-            }
-        }
-
-        // 界面元素引用
-        const loadingScreen = document.getElementById('loading-screen');
-        const mainMenu = document.getElementById('main-menu');
-        const pauseScreen = document.getElementById('pause-screen');
-        const gameoverScreen = document.getElementById('gameover-screen');
-        const countdownScreen = document.getElementById('countdown-screen');
-        const countdownNumber = document.getElementById('countdown-number');
-        const speedDisplay = document.getElementById('speed-display');
-        const distanceDisplay = document.getElementById('distance-display');
-        const scoreDisplay = document.getElementById('score-display');
-        const healthDisplay = document.getElementById('health-display');
-        const trackDisplay = document.getElementById('track-display');
-        const jumpHint = document.getElementById('jump-hint');
-        const jumpButton = document.getElementById('jump-button');
-        const airwayControls = document.getElementById('airway-controls');
-        const airwayUpButton = document.getElementById('airway-up-button');
-        const airwayDownButton = document.getElementById('airway-down-button');
-        const shootButton = document.getElementById('shoot-button');
-        const pauseButton = document.getElementById('pause-button');
-        const pauseHint = document.getElementById('pause-hint');
-        const progressBar = document.getElementById('progress-bar');
-        const progressText = document.getElementById('progress-text');
-        const coinAnimationContainer = document.getElementById('coin-animation-container');
+        // 音效系统（改用 audio.js：tt.createInnerAudioContext 替代 Web Audio）
+        const playSound = audio.playSound;
+        const loadSounds = audio.loadSounds;
 
         // 创建飞行金币动画（从障碍物位置飞向积分显示）
         function createFlyingCoins(x, y, z, count) {
@@ -2986,42 +2172,9 @@ let nextDownwardAirflowDistance = 0;
             // 计算屏幕位置（相对于视口）
             const screenX = (vector.x * 0.5 + 0.5) * window.innerWidth;
             const screenY = (-vector.y * 0.5 + 0.5) * window.innerHeight;
-            
-            // 积分显示区域的目标位置（大约在屏幕左上角）
-            const targetX = 100; // 积分显示区域的X坐标
-            const targetY = 95;  // 积分显示区域的Y坐标
-            
-            // 创建多个飞行金币（带延迟）
-            for (let i = 0; i < count; i++) {
-                setTimeout(() => {
-                    const coin = document.createElement('div');
-                    coin.className = 'flying-coin';
-                    coin.innerHTML = '$';
-                    
-                    // 添加随机偏移，让金币从不同位置出发
-                    const offsetX = (Math.random() - 0.5) * 30;
-                    const offsetY = (Math.random() - 0.5) * 30;
-                    
-                    coin.style.left = (screenX + offsetX) + 'px';
-                    coin.style.top = (screenY + offsetY) + 'px';
-                    
-                    // 设置动画终点（通过CSS transition）
-                    coin.style.transition = 'left 0.8s ease-out, top 0.8s ease-out';
-                    
-                    coinAnimationContainer.appendChild(coin);
-                    
-                    // 开始动画：移动到目标位置
-                    requestAnimationFrame(() => {
-                        coin.style.left = (targetX + Math.random() * 20) + 'px';
-                        coin.style.top = (targetY + Math.random() * 10) + 'px';
-                    });
-                    
-                    // 动画结束后移除金币
-                    setTimeout(() => {
-                        coin.remove();
-                    }, 800);
-                }, i * 50); // 每50ms生成一个金币
-            }
+
+            // 金币粒子交给 ui.js 的 canvas 动画（目标位置/间隔在 ui.js 内保持原语义）
+            ui.spawnFlyingCoins(screenX, screenY, count);
         }
 
         // 加载进度模拟
@@ -3032,50 +2185,29 @@ let nextDownwardAirflowDistance = 0;
                 if (progress >= 100) {
                     progress = 100;
                     clearInterval(loadingInterval);
-                    progressBar.style.width = progress + '%';
-                    progressText.textContent = '加载完成！';
+                    ui.setProgress(progress);
+                    ui.setProgressText('加载完成！');
                     
                     // 延迟显示主菜单
                     setTimeout(() => {
-                        loadingScreen.classList.add('hidden');
-                        mainMenu.classList.add('show');
+                        ui.showScreen('menu');
                         gameState.isLoading = false;
                     }, 500);
                 } else {
-                    progressBar.style.width = progress + '%';
-                    progressText.textContent = '加载中... ' + Math.floor(progress) + '%';
+                    ui.setProgress(progress);
+                    ui.setProgressText('加载中... ' + Math.floor(progress) + '%');
                 }
             }, 200);
         }
 
         // 显示游戏界面
         function showGameUI() {
-            airwayControls.style.display = 'none';
-            speedDisplay.style.display = 'block';
-            distanceDisplay.style.display = 'block';
-            scoreDisplay.style.display = 'block';
-            healthDisplay.style.display = 'block';
-            trackDisplay.style.display = 'block';
-            jumpHint.style.display = 'block';
-            jumpButton.style.display = 'flex';
-            shootButton.style.display = 'none';
-            pauseButton.classList.add('show');
-            pauseHint.classList.add('show');
+            ui.showGameUI(); // HUD + 跳跃按钮 + 暂停按钮（地面模式）
         }
 
         // 隐藏游戏界面
         function hideGameUI() {
-            airwayControls.style.display = 'none';
-            speedDisplay.style.display = 'none';
-            distanceDisplay.style.display = 'none';
-            scoreDisplay.style.display = 'none';
-            healthDisplay.style.display = 'none';
-            trackDisplay.style.display = 'none';
-            jumpHint.style.display = 'none';
-            jumpButton.style.display = 'none';
-            shootButton.style.display = 'none';
-            pauseButton.classList.remove('show');
-            pauseHint.classList.remove('show');
+            ui.hideGameUI();
         }
 
         // 结束游戏
@@ -3084,23 +2216,15 @@ let nextDownwardAirflowDistance = 0;
             gameState.isGameOver = true;
             
             // 显示结束界面并统计数据
-            document.getElementById('gameover-score').textContent = '积分: ' + gameState.score;
-            document.getElementById('gameover-distance').textContent = '距离: ' + Math.floor(gameState.distance) + '米';
-            document.getElementById('gameover-coins').textContent = '金币: ' + gameState.coinsCollected;
-            
-            gameoverScreen.classList.add('show');
+            ui.setGameoverStats(gameState.score, Math.floor(gameState.distance), gameState.coinsCollected);
+            ui.showScreen('gameover');
         }
 
         // 开始游戏（带倒计时）
         function startGame() {
-            // 恢复AudioContext（浏览器自动播放策略要求用户交互后才能播放声音）
-            if (audioContext.state === 'suspended') {
-                audioContext.resume();
-            }
-            
-            mainMenu.classList.remove('show');
-            pauseScreen.classList.remove('show');
-            gameoverScreen.classList.remove('show');
+            ui.hideScreen('menu');
+            ui.hideScreen('pause');
+            ui.hideScreen('gameover');
 
             // 重置游戏状态
             gameState.distance = 0;
@@ -3123,7 +2247,7 @@ let nextDownwardAirflowDistance = 0;
             playerSphere.position.set(trackPositions[1], groundY, 0);
             playerSphere.scale.set(1, 1, 1);
             gameState.invulnerableTime = GAME_CONFIG.player.invulnerableDuration; // 开局无敌时间
-            trackDisplay.textContent = '当前轨道: 中';
+            ui.setTrackText('当前轨道: 中');
 
             // 重置所有元素位置
             // 重置轨道段位置
@@ -3269,8 +2393,7 @@ let nextDownwardAirflowDistance = 0;
             gameState.isPaused = true;
 
             // 显示倒计时
-            countdownScreen.classList.add('show');
-            countdownNumber.textContent = '3';
+            ui.showCountdown(3);
 
             // 开始倒计时
             let countdown = 3;
@@ -3278,15 +2401,12 @@ let nextDownwardAirflowDistance = 0;
                 countdown--;
 
                 if (countdown > 0) {
-                    countdownNumber.textContent = countdown;
-                    // 重置动画
-                    countdownNumber.style.animation = 'none';
-                    countdownNumber.offsetHeight; // 触发重绘
-                    countdownNumber.style.animation = 'countdownPulse 1s ease-in-out';
+                    // 重置缩放动画（ui.js 内对齐原 countdownPulse）
+                    ui.setCountdown(countdown);
                 } else {
                     // 倒计时结束
                     clearInterval(countdownInterval);
-                    countdownScreen.classList.remove('show');
+                    ui.hideCountdown();
 
                     // 继续游戏
                     gameState.isPaused = false;
@@ -3299,7 +2419,7 @@ let nextDownwardAirflowDistance = 0;
         function pauseGame() {
             if (gameState.isPlaying && !gameState.isPaused) {
                 gameState.isPaused = true;
-                pauseScreen.classList.add('show');
+                ui.showScreen('pause');
             }
         }
 
@@ -3307,7 +2427,7 @@ let nextDownwardAirflowDistance = 0;
         function resumeGame() {
             if (gameState.isPlaying && gameState.isPaused) {
                 gameState.isPaused = false;
-                pauseScreen.classList.remove('show');
+                ui.hideScreen('pause');
             }
         }
 
@@ -3315,58 +2435,117 @@ let nextDownwardAirflowDistance = 0;
         function returnToMenu() {
             gameState.isPlaying = false;
             gameState.isPaused = false;
-            pauseScreen.classList.remove('show');
+            ui.hideScreen('pause');
             hideGameUI();
-            mainMenu.classList.add('show');
+            ui.showScreen('menu');
         }
 
-        // 前往联机大厅
+        // 前往联机大厅（小游戏内未开放；按钮已隐藏，仅保留入口语义）
         function goToMultiplayer() {
-            window.open('http://localhost:5621/', '_blank');
+            ui.toast('联机功能暂未开放');
         }
 
-        // 前往障碍物图鉴
+        // 前往障碍物图鉴（同一 renderer 内的独立场景）
         function goToGallery() {
-            window.open('obstacle-gallery.html', '_blank');
+            gallery.enter();
         }
 
-        // 全屏切换
+        // 全屏切换（小游戏本身即为全屏显示）
         function toggleFullscreen() {
-            if (!document.fullscreenElement) {
-                document.documentElement.requestFullscreen().catch(err => {
-                    console.log('无法进入全屏模式：', err);
-                });
-            } else {
-                document.exitFullscreen();
-            }
+            ui.toast('小游戏已是全屏模式');
         }
 
-        // 事件监听器
-        document.getElementById('start-button').addEventListener('click', startGame);
-        document.getElementById('multiplayer-button').addEventListener('click', goToMultiplayer);
-        document.getElementById('gallery-button').addEventListener('click', goToGallery);
-        document.getElementById('fullscreen-button').addEventListener('click', toggleFullscreen);
-        document.getElementById('resume-button').addEventListener('click', resumeGame);
-        document.getElementById('quit-button').addEventListener('click', returnToMenu);
-        document.getElementById('restart-button').addEventListener('click', startGame);
-        document.getElementById('menu-button').addEventListener('click', returnToMenu);
-        pauseButton.addEventListener('click', () => {
-            // 只有在游戏进行中且不在倒计时期间才能暂停/继续
-            if (gameState.isPlaying && !countdownScreen.classList.contains('show')) {
-                if (gameState.isPaused) {
-                    resumeGame();
-                } else {
-                    pauseGame();
-                }
+        // UI 按钮事件（由 ui.js 派发：phase 'down' 按下 / 'up' 抬起）
+        // 界面按钮对齐原版 click（抬起触发）；跳跃/射击/气流按钮对齐原版 touchstart/touchend（按下触发）。
+        ui.setButtonHandler((id, phase) => {
+            switch (id) {
+                case 'start':
+                case 'restart':
+                    if (phase === 'up') startGame();
+                    break;
+                case 'multiplayer':
+                    if (phase === 'up') goToMultiplayer();
+                    break;
+                case 'gallery':
+                    if (phase === 'up') goToGallery();
+                    break;
+                case 'fullscreen':
+                    if (phase === 'up') toggleFullscreen();
+                    break;
+                case 'resume':
+                    if (phase === 'up') resumeGame();
+                    break;
+                case 'quit':
+                case 'menu':
+                    if (phase === 'up') returnToMenu();
+                    break;
+                case 'galleryBack':
+                    // 图鉴只能从主菜单进入，返回时回到主菜单
+                    if (phase === 'up') {
+                        gallery.exit();
+                        ui.showScreen('menu');
+                    }
+                    break;
+                case 'galleryPrev':
+                    if (phase === 'up') gallery.prevObstacle();
+                    break;
+                case 'galleryNext':
+                    if (phase === 'up') gallery.nextObstacle();
+                    break;
+                case 'pause':
+                    // 只有在游戏进行中且不在倒计时期间才能暂停/继续
+                    if (phase === 'up' && gameState.isPlaying && !ui.isCountdownVisible()) {
+                        if (gameState.isPaused) {
+                            resumeGame();
+                        } else {
+                            pauseGame();
+                        }
+                    }
+                    break;
+                case 'jump':
+                    // 只有在游戏进行中且不在倒计时期间才能跳跃；在气流跑道上时不能跳跃
+                    if (phase === 'down' && gameState.isPlaying && !gameState.isPaused && !ui.isCountdownVisible() && !gameState.onAirway) {
+                        if (!gameState.isJumping) {
+                            gameState.isJumping = true;
+                            gameState.velocityY = gameState.targetJumpHeight * GAME_CONFIG.player.jumpVelocityMultiplier;
+                            playSound('jump', 0.5); // 播放跳跃音效
+                        }
+                    }
+                    break;
+                case 'shoot':
+                    // 射击按钮（触摸按住持续射击）
+                    if (phase === 'down') startShootAuto();
+                    else stopShootAuto();
+                    break;
+                case 'airwayUp':
+                    // 气流跑道上升按钮（触摸按住持续上升）
+                    if (phase === 'down') {
+                        if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
+                            gameState.keysPressed['arrowup'] = true;
+                        }
+                    } else {
+                        gameState.keysPressed['arrowup'] = false;
+                    }
+                    break;
+                case 'airwayDown':
+                    // 气流跑道下降按钮（触摸按住持续下降）
+                    if (phase === 'down') {
+                        if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
+                            gameState.keysPressed['arrowdown'] = true;
+                        }
+                    } else {
+                        gameState.keysPressed['arrowdown'] = false;
+                    }
+                    break;
             }
         });
 
-        // 键盘事件
-        document.addEventListener('keydown', (e) => {
+        // 键盘事件（逻辑保留；仅在检测到键盘能力时注册——真机无键盘自动跳过，桌面调试走 tt.onKeyDown）
+        function onKeyDown(e) {
             switch(e.key.toLowerCase()) {
                 case 'p':
                     // 只有在游戏进行中且不在倒计时期间才能暂停/继续
-                    if (gameState.isPlaying && !countdownScreen.classList.contains('show')) {
+                    if (gameState.isPlaying && !ui.isCountdownVisible()) {
                         if (gameState.isPaused) {
                             resumeGame();
                         } else {
@@ -3391,7 +2570,7 @@ let nextDownwardAirflowDistance = 0;
                             if (gameState.currentTrack > 0) {
                                 gameState.currentTrack--;
                                 gameState.targetX = trackPositions[gameState.currentTrack];
-                                trackDisplay.textContent = `当前轨道: ${trackNames[gameState.currentTrack]}`;
+                                ui.setTrackText(`当前轨道: ${trackNames[gameState.currentTrack]}`);
                             }
                         }
                     }
@@ -3410,7 +2589,7 @@ let nextDownwardAirflowDistance = 0;
                             if (gameState.currentTrack < 2) {
                                 gameState.currentTrack++;
                                 gameState.targetX = trackPositions[gameState.currentTrack];
-                                trackDisplay.textContent = `当前轨道: ${trackNames[gameState.currentTrack]}`;
+                                ui.setTrackText(`当前轨道: ${trackNames[gameState.currentTrack]}`);
                             }
                         }
                     }
@@ -3458,9 +2637,9 @@ let nextDownwardAirflowDistance = 0;
                     }
                     break;
             }
-        });
+        }
 
-        document.addEventListener('keyup', (e) => {
+        function onKeyUp(e) {
             switch(e.key.toLowerCase()) {
                 case 'arrowup':
                     gameState.keysPressed['arrowup'] = false;
@@ -3469,60 +2648,14 @@ let nextDownwardAirflowDistance = 0;
                     gameState.keysPressed['arrowdown'] = false;
                     break;
             }
-        });
+        }
 
-        // 触摸/点击跳跃按钮
-        jumpButton.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            // 只有在游戏进行中且不在倒计时期间才能跳跃
-            // 在气流跑道上时不能跳跃
-            if (gameState.isPlaying && !gameState.isPaused && !countdownScreen.classList.contains('show') && !gameState.onAirway) {
-                if (!gameState.isJumping) {
-                    gameState.isJumping = true;
-                    gameState.velocityY = gameState.targetJumpHeight * GAME_CONFIG.player.jumpVelocityMultiplier;
-                    playSound('jump', 0.5); // 播放跳跃音效
-                }
+        if (typeof tt !== 'undefined' && typeof tt.onKeyDown === 'function') {
+            tt.onKeyDown((res) => onKeyDown({ key: res.key || res.code || '', preventDefault() {} }));
+            if (typeof tt.onKeyUp === 'function') {
+                tt.onKeyUp((res) => onKeyUp({ key: res.key || res.code || '' }));
             }
-        });
-
-        jumpButton.addEventListener('click', () => {
-            // 只有在游戏进行中且不在倒计时期间才能跳跃
-            // 在气流跑道上时不能跳跃
-            if (gameState.isPlaying && !gameState.isPaused && !countdownScreen.classList.contains('show') && !gameState.onAirway) {
-                if (!gameState.isJumping) {
-                    gameState.isJumping = true;
-                    gameState.velocityY = gameState.targetJumpHeight * GAME_CONFIG.player.jumpVelocityMultiplier;
-                    playSound('jump', 0.5); // 播放跳跃音效
-                }
-            }
-        });
-
-        // 射击按钮（触摸按住持续射击）
-        let shootInterval = null;
-        shootButton.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                shootBullet();
-                shootInterval = setInterval(() => {
-                    if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                        shootBullet();
-                    } else {
-                        clearInterval(shootInterval);
-                    }
-                }, SHOOT_COOLDOWN * 1000);
-            }
-        });
-        shootButton.addEventListener('touchend', () => {
-            if (shootInterval) {
-                clearInterval(shootInterval);
-                shootInterval = null;
-            }
-        });
-        shootButton.addEventListener('click', () => {
-            if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                shootBullet();
-            }
-        });
+        }
 
         // 发射子弹函数
         function shootBullet() {
@@ -3538,55 +2671,46 @@ let nextDownwardAirflowDistance = 0;
             }
         }
 
-        // 气流跑道上升按钮（触摸按住持续上升）
-        let airwayUpInterval = null;
-        airwayUpButton.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                gameState.keysPressed['arrowup'] = true;
+        // 射击按钮按住持续射击（原 shootButton touchstart/touchend 语义移入 ui 按钮派发）
+        let shootInterval = null;
+        function startShootAuto() {
+            if (!(gameState.isPlaying && !gameState.isPaused && gameState.onAirway)) return;
+            shootBullet();
+            stopShootAuto();
+            shootInterval = setInterval(() => {
+                if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
+                    shootBullet();
+                } else {
+                    stopShootAuto();
+                }
+            }, SHOOT_COOLDOWN * 1000);
+        }
+        function stopShootAuto() {
+            if (shootInterval) {
+                clearInterval(shootInterval);
+                shootInterval = null;
             }
-        });
-        airwayUpButton.addEventListener('touchend', () => {
-            gameState.keysPressed['arrowup'] = false;
-        });
-        airwayUpButton.addEventListener('click', () => {
-            if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                gameState.keysPressed['arrowup'] = true;
-                setTimeout(() => {
-                    gameState.keysPressed['arrowup'] = false;
-                }, 100);
-            }
-        });
+        }
 
-        // 气流跑道下降按钮（触摸按住持续下降）
-        let airwayDownInterval = null;
-        airwayDownButton.addEventListener('touchstart', (e) => {
-            e.preventDefault();
-            if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                gameState.keysPressed['arrowdown'] = true;
-            }
-        });
-        airwayDownButton.addEventListener('touchend', () => {
-            gameState.keysPressed['arrowdown'] = false;
-        });
-        airwayDownButton.addEventListener('click', () => {
-            if (gameState.isPlaying && !gameState.isPaused && gameState.onAirway) {
-                gameState.keysPressed['arrowdown'] = true;
-                setTimeout(() => {
-                    gameState.keysPressed['arrowdown'] = false;
-                }, 100);
-            }
-        });
-
-        // 触摸滑动切换轨道
+        // 触摸事件路由：先给 UI（按钮命中），再给图鉴，最后是游戏滑动切轨（对齐原 document touchstart/touchend 逻辑）
         let touchStartX = 0;
-        document.addEventListener('touchstart', (e) => {
+        tt.onTouchStart((e) => {
+            if (ui.handleTouchStart(e)) return;
             touchStartX = e.touches[0].clientX;
+            if (gallery.isActive()) gallery.onTouchStart(e, false);
         });
+        tt.onTouchMove((e) => {
+            if (gallery.isActive()) gallery.onTouchMove(e);
+        });
+        tt.onTouchEnd((e) => {
+            if (ui.handleTouchEnd(e)) return;
+            if (gallery.isActive()) {
+                gallery.onTouchEnd(e);
+                return;
+            }
 
-        document.addEventListener('touchend', (e) => {
             // 只有在游戏进行中且不在倒计时期间才能切换轨道
-            if (!gameState.isPlaying || gameState.isPaused || countdownScreen.classList.contains('show')) return;
+            if (!gameState.isPlaying || gameState.isPaused || ui.isCountdownVisible()) return;
 
             const touchEndX = e.changedTouches[0].clientX;
             const diffX = touchEndX - touchStartX;
@@ -3606,11 +2730,11 @@ let nextDownwardAirflowDistance = 0;
                     if (diffX > 0 && gameState.currentTrack < 2) {
                         gameState.currentTrack++;
                         gameState.targetX = trackPositions[gameState.currentTrack];
-                        trackDisplay.textContent = `当前轨道: ${trackNames[gameState.currentTrack]}`;
+                        ui.setTrackText(`当前轨道: ${trackNames[gameState.currentTrack]}`);
                     } else if (diffX < 0 && gameState.currentTrack > 0) {
                         gameState.currentTrack--;
                         gameState.targetX = trackPositions[gameState.currentTrack];
-                        trackDisplay.textContent = `当前轨道: ${trackNames[gameState.currentTrack]}`;
+                        ui.setTrackText(`当前轨道: ${trackNames[gameState.currentTrack]}`);
                     }
                 }
             }
@@ -3619,11 +2743,14 @@ let nextDownwardAirflowDistance = 0;
         const trackNames = ['左', '中', '右'];
         let lastTime = performance.now();
 
-        window.addEventListener('resize', () => {
-            camera.aspect = window.innerWidth / window.innerHeight;
-            camera.updateProjectionMatrix();
-            renderer.setSize(window.innerWidth, window.innerHeight);
-        });
+        // 小游戏分辨率固定；如运行时提供 onWindowResize 则兜底
+        if (typeof tt.onWindowResize === 'function') {
+            tt.onWindowResize(() => {
+                camera.aspect = window.innerWidth / window.innerHeight;
+                camera.updateProjectionMatrix();
+                renderer.setSize(window.innerWidth, window.innerHeight);
+            });
+        }
 
         // 障碍物交互检测结果
         // type: 'top' - 可以站在上面, 'wall' - 撞墙, 'none' - 无交互
@@ -3870,23 +2997,19 @@ let nextDownwardAirflowDistance = 0;
                 // 初始化垂直位置和速度
                 gameState.airwayY = AIRWAY_HEIGHT + sphereRadius;
                 gameState.airwayVerticalVelocity = 0;
-                trackDisplay.textContent = '气流跑道: ' + (gameState.airwayTrack + 1);
-                
+                ui.setTrackText('气流跑道: ' + (gameState.airwayTrack + 1));
+
                 // 隐藏跳跃按钮，显示气流控制按钮和射击按钮
-                jumpButton.style.display = 'none';
-                airwayControls.style.display = 'flex';
-                shootButton.style.display = 'flex';
+                ui.setAirwayMode(true);
             }
             
             // 如果玩家离开气流跑道高度范围
             if (!airwayInteraction.onAirway && gameState.onAirway) {
                 gameState.onAirway = false;
-                trackDisplay.textContent = '当前轨道: ' + (gameState.currentTrack === 0 ? '左' : gameState.currentTrack === 1 ? '中' : '右');
-                
+                ui.setTrackText('当前轨道: ' + (gameState.currentTrack === 0 ? '左' : gameState.currentTrack === 1 ? '中' : '右'));
+
                 // 隐藏气流控制按钮和射击按钮，显示跳跃按钮
-                airwayControls.style.display = 'none';
-                shootButton.style.display = 'none';
-                jumpButton.style.display = 'flex';
+                ui.setAirwayMode(false);
             }
             
             // 在气流跑道上时
@@ -3935,12 +3058,10 @@ let nextDownwardAirflowDistance = 0;
                     gameState.currentX = targetGroundX;
                     playerSphere.position.x = targetGroundX;
                     
-                    trackDisplay.textContent = '当前轨道: ' + (downwardAirflowInteraction.trackIndex === 0 ? '左' : downwardAirflowInteraction.trackIndex === 1 ? '中' : '右');
-                    
+                    ui.setTrackText('当前轨道: ' + (downwardAirflowInteraction.trackIndex === 0 ? '左' : downwardAirflowInteraction.trackIndex === 1 ? '中' : '右'));
+
                     // 隐藏气流控制按钮和射击按钮，显示跳跃按钮
-                    airwayControls.style.display = 'none';
-                    shootButton.style.display = 'none';
-                    jumpButton.style.display = 'flex';
+                    ui.setAirwayMode(false);
                 }
             } else {
                 // ========== 物理更新：应用重力和气流 ==========
@@ -5319,18 +4440,14 @@ let nextDownwardAirflowDistance = 0;
             if (gameState.airwayBoostTime > 0) {
                 speedText += ` [风环加速: ${gameState.airwayBoostTime.toFixed(1)}秒]`;
             }
-            document.getElementById('speed-display').textContent = speedText;
-            document.getElementById('distance-display').textContent = `距离: ${Math.floor(gameState.distance)}米`;
-            document.getElementById('score-display').textContent = `积分: ${gameState.score}`;
-            
-            // 更新生命值显示（确保生命值不为负数）
+            // HUD 数据经 ui.js 绘制（保持原更新时机与文本语义）
+            ui.setSpeedText(speedText);
+            ui.setDistanceText(`距离: ${Math.floor(gameState.distance)}米`);
+            ui.setScoreText(`积分: ${gameState.score}`);
+
+            // 更新生命值显示（确保生命值不为负数）；红心由 ui.js 用 canvas 绘制替代 emoji
             const displayHealth = Math.max(0, gameState.health);
-            const hearts = '❤️'.repeat(displayHealth) + '🖤'.repeat(Math.max(0, gameState.maxHealth - displayHealth));
-            let healthText = `生命: ${hearts}`;
-            if (gameState.invulnerableTime > 0) {
-                healthText += ` [无敌: ${gameState.invulnerableTime.toFixed(1)}秒]`;
-            }
-            document.getElementById('health-display').textContent = healthText;
+            ui.setHealth(displayHealth, gameState.maxHealth, gameState.invulnerableTime);
         }
 
         function animate(currentTime) {
@@ -5338,7 +4455,14 @@ let nextDownwardAirflowDistance = 0;
 
             updateGame(currentTime);
 
-            renderer.render(scene, camera);
+            // 图鉴状态渲染图鉴场景，否则渲染游戏场景；最后叠加 canvas UI 覆盖层
+            // 注意：不传 rAF 时间戳（与 Date.now() 时基不同），UI 层内部统一用 Date.now()
+            if (gallery.isActive()) {
+                gallery.renderFrame(renderer);
+            } else {
+                renderer.render(scene, camera);
+            }
+            ui.renderFrame(renderer);
         }
 
         // 初始化游戏
@@ -5354,6 +4478,3 @@ let nextDownwardAirflowDistance = 0;
 
         // 启动游戏
         initGame();
-    </script>
-</body>
-</html>

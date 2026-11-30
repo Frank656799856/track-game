@@ -1,0 +1,14 @@
+{
+    "miniprogramRoot": "",
+    "projectname": "track-game-douyin",
+    "appid": "",
+    "description": "轨道跑酷 - Three.js H5 跑酷游戏抖音小游戏移植版",
+    "setting": {
+        "es6": true,
+        "minified": false,
+        "urlCheck": false,
+        "postcss": false,
+        "minifyWXSS": false
+    },
+    "compileType": "game"
+}
