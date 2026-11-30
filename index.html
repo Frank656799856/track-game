@@ -745,7 +745,7 @@
                 jumpForce: 8,                // 跳跃力度
                 gravity: 25,                 // 重力加速度
                 maxFallSpeed: 8,             // 最大下落速度
-                maxBaseSpeed: 48,            // 最大基础速度
+                maxBaseSpeed: 40,            // 最大基础速度
                 speedGrowthRate: 0.5,        // 速度增长速率（每秒）
                 speedRecoveryRate: 10,       // 速度恢复速率（每秒）
                 trackSwitchSpeed: 10,        // 地面轨道切换速度（线性插值系数）
@@ -3050,6 +3050,7 @@ let nextDownwardAirflowDistance = 0;
 
         // 显示游戏界面
         function showGameUI() {
+            airwayControls.style.display = 'none';
             speedDisplay.style.display = 'block';
             distanceDisplay.style.display = 'block';
             scoreDisplay.style.display = 'block';
@@ -3064,6 +3065,7 @@ let nextDownwardAirflowDistance = 0;
 
         // 隐藏游戏界面
         function hideGameUI() {
+            airwayControls.style.display = 'none';
             speedDisplay.style.display = 'none';
             distanceDisplay.style.display = 'none';
             scoreDisplay.style.display = 'none';
