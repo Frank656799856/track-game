@@ -640,6 +640,105 @@
                 opacity: 1;
             }
         }
+        /* ========== 设置面板（场景氛围 + 画质档） ========== */
+        #settings-panel {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(10, 10, 26, 0.92);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 950;
+        }
+
+        #settings-panel.show {
+            display: flex;
+        }
+
+        #settings-title {
+            font-family: 'Courier New', monospace;
+            font-size: 42px;
+            color: #00ffff;
+            text-shadow: 0 0 20px #00ffff;
+            margin-bottom: 30px;
+        }
+
+        .settings-section {
+            font-family: 'Courier New', monospace;
+            font-size: 15px;
+            color: #00ff88;
+            opacity: 0.9;
+            margin: 16px 0 10px;
+            letter-spacing: 2px;
+        }
+
+        .settings-options {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+
+        /* 未上线场景（敬请期待）：置灰禁用态 */
+        .settings-option.scene-locked {
+            opacity: 0.4;
+            cursor: not-allowed;
+            filter: saturate(0.6);
+        }
+        .settings-option .soon-tag {
+            font-size: 10px;
+            margin-left: 6px;
+            padding: 1px 6px;
+            border-radius: 8px;
+            background: rgba(255, 255, 255, 0.18);
+            color: #ffd700;
+            font-style: normal;
+            letter-spacing: 1px;
+        }
+
+        .settings-option {
+            min-width: 108px;
+            height: 48px;
+            border-radius: 24px;
+            background: rgba(0, 170, 255, 0.1);
+            border: 1px solid rgba(0, 170, 255, 0.45);
+            color: #ffffff;
+            font-family: 'Courier New', monospace;
+            font-size: 16px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 0 14px;
+            transition: all 0.2s ease;
+        }
+
+        .settings-option:hover {
+            border-color: #00ffff;
+            box-shadow: 0 0 10px rgba(0, 255, 255, 0.35);
+        }
+
+        .settings-option.active {
+            background: linear-gradient(145deg, #00aaff, #0066cc);
+            box-shadow: 0 0 14px rgba(0, 170, 255, 0.6);
+        }
+
+        .settings-option .swatch {
+            width: 14px;
+            height: 14px;
+            border-radius: 50%;
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            display: inline-block;
+        }
+
+        #settings-close {
+            margin-top: 34px;
+        }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 </head>
@@ -661,6 +760,7 @@
         <!-- 联机大厅指向本地服务 localhost:5621，公网部署不可用，故隐藏 -->
         <button id="multiplayer-button" class="menu-button" style="display:none">联机大厅</button>
         <button id="gallery-button" class="menu-button">障碍物图鉴</button>
+        <button id="settings-button" class="menu-button">游戏设置</button>
         <button id="fullscreen-button" class="menu-button">全屏模式</button>
         <div id="controls-info">
             <div>按 A/D 或 ←/→ 切换轨道</div>
@@ -674,7 +774,26 @@
     <div id="pause-screen">
         <div id="pause-title">游戏暂停</div>
         <button id="resume-button" class="menu-button">继续游戏</button>
+        <button id="pause-settings-button" class="menu-button">游戏设置</button>
         <button id="quit-button" class="menu-button">返回主菜单</button>
+    </div>
+
+    <!-- 设置面板（场景氛围 + 画质档，背景场景只改氛围不改玩法） -->
+    <div id="settings-panel">
+        <div id="settings-title">游戏设置</div>
+        <div class="settings-section">场景氛围</div>
+        <div class="settings-options" id="scene-options">
+            <button class="settings-option" data-scene="starfield"><span class="swatch" style="background:#141433"></span>星空</button>
+            <button class="settings-option scene-locked" data-scene="cloudsea" disabled><span class="swatch" style="background:#bfe0d0"></span>云海<em class="soon-tag">敬请期待</em></button>
+            <button class="settings-option scene-locked" data-scene="duskglow" disabled><span class="swatch" style="background:#f0b060"></span>黄昏<em class="soon-tag">敬请期待</em></button>
+        </div>
+        <div class="settings-section">画质（手机建议低档省电）</div>
+        <div class="settings-options" id="quality-options">
+            <button class="settings-option" data-quality="high">高</button>
+            <button class="settings-option" data-quality="medium">中</button>
+            <button class="settings-option" data-quality="low">低</button>
+        </div>
+        <button id="settings-close" class="menu-button">返 回</button>
     </div>
 
     <!-- 结束界面 -->
@@ -2822,6 +2941,1140 @@ let nextDownwardAirflowDistance = 0;
         const stars = new THREE.Points(starsGeometry, starsMaterial);
         scene.add(stars);
 
+        // ============================================================
+        // ========== 场景氛围系统 SCENE FX（程序化背景，零模型/贴图）==========
+        // ============================================================
+        // 资产契约（procedural-scene-gen 技能规范，改动前先读本注释）：
+        // SCENE    — 三套背景氛围：starfield 星空 / cloudsea 白昼云海 / duskglow 黄昏神光
+        //            只替换天空/远山/云/雾/光，跑道、障碍物与玩法不受影响
+        // PALETTE  — 全系统唯一调色处（美术方向=常量）；换氛围=改这里
+        // FOG      — 解析式深度雾：天空地平线=雾色，云/海/远山各自向同一雾色渐次
+        //            → 远景无缝衔接，杜绝地平线黑带（技能避坑清单第1条）
+        // CLOUDS   — 体积云=静态合并 billboard 群（构建期按距离排序），
+        //            运行期只推 uTime uniform → 零每帧分配、不增加 drawcall
+        // RIDGE    — 远山=种子化 fbm 山脊剪影层，逐层按设计比例混向雾色（雾优先构图）
+        // MID      — 星空专属：浮岩+霓虹晶体（陨石氛围）+ 运动视差
+        // MOUNTAINS / SUMMIT CLOUDS / MIST — 云海托举山峰 + 静止体积云 + 体积雾片
+        //            （云海/黄昏无移动物体；层次感=3D 受光山峰从云海中拔起）
+        // ISLANDS  — 悬浮岛锚点表（设计脊柱）：手笔摆放，避开跑道中轴 |x|<20
+        // QUALITY  — 高/中/低 只改数量与像素比，不改世界布局（同一 RNG 流取前缀）
+        // ============================================================
+
+        // QUALITY — 画质档位表：pixelScale 乘在 min(dpr,2) 上
+        const SCENE_QUALITY = {
+            high:   { pixelScale: 1.0,  stars: 900, clouds: 46, ridgeSegs: 150, islands: 5 },
+            medium: { pixelScale: 0.72, stars: 560, clouds: 28, ridgeSegs: 110, islands: 3 },
+            low:    { pixelScale: 0.5,  stars: 300, clouds: 14, ridgeSegs: 76,  islands: 2 }
+        };
+
+        // PALETTE — 三场景色板与氛围参数（参考图参数化结果；改色只动这里）
+        const SCENE_PALETTES = {
+            // 星空：深空蓝黑 + 银河带 + 紫青星云；保持原游戏冷色霓虹基调
+            starfield: {
+                label: '星空',
+                skyTop: 0x04040f, skyMid: 0x0a0a1e, fog: 0x0a0a1a, fogNear: 30, fogFar: 250,
+                ambient: [0x333366, 0.5], sunLight: [0xffffff, 1.0, 5, 10, 5],
+                milkyTint: 0x9db4e8, nebula1: 0x4a3a8c, nebula2: 0x1c6a96
+            },
+            // 白昼云海：青绿雾山多层渐次 + 铺满中景的云海 + 悬浮岛橙红树点睛（参考图1）
+            cloudsea: {
+                label: '云海',
+                // fogNear/Far 拉远：近山（第二层）保持实色，只有远景自然融雾
+                skyTop: 0xbfe0d0, skyMid: 0xdcf0dc, fog: 0xc8ddd8, fogNear: 80, fogFar: 520,
+                // 白昼光照：平行光侧向打亮障碍/立柱侧面（立体感），环境光适中防灰
+                ambient: [0xf2f7ea, 1.0], sunLight: [0xfff6dc, 1.7, 35, 55, 18],
+                ridgeRim: 0xffffff,
+                // 白天轨道提亮（星空自动恢复原色；降金属度→无envMap时不再发黑）
+                trackTint: { track: 0x7a88b8, wall: 0x8890c8, metalness: 0.15, roughness: 0.7 },
+                ridges: [
+                    // RIDGE 第一层山头（远，雾感渐次 = 两山之间的模糊边界）
+                    { color: 0x86a794, fogMix: 0.55, z: -470, base: 0, amp: 190, freq: 0.007, ridged: true  },
+                    { color: 0x9ab5a6, fogMix: 0.68, z: -520, base: 10, amp: 210, freq: 0.006, ridged: true  },
+                    { color: 0xafc5ba, fogMix: 0.80, z: -570, base: 20, amp: 230, freq: 0.005, ridged: true  }
+                ],
+                // MOUNTAINS — 第二层山头（近、实、饱和）：从云海中拔起，山脚埋深渐变入雾
+                mountains: [
+                    { x: 0,    z: -400, r: 150, h: 230, color: 0x4e8471, top: 0xe8f4ec },
+                    { x: -185, z: -355, r: 110, h: 170, color: 0x5c917e, top: 0xe8f4ec },
+                    { x: 195,  z: -345, r: 100, h: 157, color: 0x6a9e8a, top: 0xe8f4ec },
+                    { x: -95,  z: -305, r: 80,  h: 133, color: 0x76a894, top: 0xe8f4ec },
+                    { x: 105,  z: -295, r: 75,  h: 125, color: 0x82b29e, top: 0xe8f4ec }
+                ],
+                // SUMMIT CLOUDS — 山腰云团（静止 3D 云，缠绕山体）+ 跑道正下方云团（填底）
+                summitClouds: [
+                    { x: 0,    y: 22, z: -395, s: 11, n: 8 },
+                    { x: -150, y: 14, z: -360, s: 9,  n: 6 },
+                    { x: 160,  y: 16, z: -350, s: 8,  n: 6 },
+                    { x: -60,  y: 2,  z: -300, s: 7,  n: 5 },
+                    { x: 75,   y: 3,  z: -295, s: 7,  n: 5 },
+                    // UNDERTRACK — 跑道下方云团：跑道托在云上，填充屏幕最底部
+                    { x: -10,  y: -8, z: -55,  s: 7, n: 5 },
+                    { x: 13,   y: -9, z: -115, s: 8, n: 5 },
+                    { x: -15,  y: -8, z: -175, s: 6, n: 4 },
+                    { x: 0,    y: -8, z: -25,  s: 6, n: 4 }
+                ],
+                // MIST — 体积雾片群（压到跑道下方海面，不再遮挡山峰）
+                mist: { color: 0xffffff, opacity: 0.42, seed: 901 },
+                sea: { base: 0xe4f2ea, crest: 0xffffff, shadow: 0xa8c8c0, y: -7, drift: 0.028 },
+                cloudLit: 0xffffff, cloudShade: 0xcfe0da,
+                cloudFields: [
+                    // CLOUD 锚点：高空团状积云（漂浮感）
+                    { seed: 101, w: 0.55, xMin: -430, xMax: 430, yMin: 52,  yMax: 140, zMin: -520, zMax: -300, sMin: 26, sMax: 58,  drift: 0.020 },
+                    // CLOUD 锚点：两山之间的浓雾带（模糊边界）+ 远山山脚
+                    { seed: 202, w: 0.45, xMin: -540, xMax: 540, yMin: 24,  yMax: 52,  zMin: -520, zMax: -360, sMin: 95, sMax: 140, drift: 0.012, opacity: 0.85 }
+                ],
+                islands: { grass: 0x58a848, grassRim: 0x7cc858, rock: 0x6a7878, tree: 0xd87830, trunk: 0x7a5230 },
+                islandAnchors: [
+                    // ISLANDS — 手笔锚点（设计脊柱）：由近及远排列，低档截取前缀
+                    { x: -58,  y: 16, z: -180, s: 1.0, trees: 3, seed: 11 },
+                    { x:  52,  y: 24, z: -245, s: 1.4, trees: 2, seed: 23 },
+                    { x: -95,  y: 36, z: -305, s: 1.9, trees: 4, seed: 37 },
+                    { x: 118,  y: 14, z: -150, s: 0.8, trees: 1, seed: 41 },
+                    { x: -34,  y: 48, z: -365, s: 2.4, trees: 5, seed: 53 }
+                ]
+            },
+            // 黄昏神光：中央逆光金太阳 + 受光金亮/背光粉紫的积云 + 暖雾海 + 岩岛剪影框景（参考图2）
+            duskglow: {
+                label: '黄昏',
+                // fogNear/Far 拉远：近山保持实色
+                skyTop: 0xd8a8c0, skyMid: 0xf0b060, fog: 0xf4dcc0, fogNear: 80, fogFar: 520,
+                // 黄昏光照：微逆侧光（障碍侧面明暗立体），环境光保持暖调
+                ambient: [0xe8c8b0, 0.85], sunLight: [0xffd8a0, 1.5, 20, 45, -5],
+                ridgeRim: 0xffe0b0,
+                trackTint: { track: 0x8a7868, wall: 0x988470, metalness: 0.15, roughness: 0.7 },
+                sunPos: [0, 68, -470], sunSize: 240,
+                sunCore: 0xfff8d8, sunHalo: 0xf8c070,
+                ridges: [
+                    // RIDGE 第一层山头（远，雾感）：黄昏暖色渐次
+                    { color: 0xc49a78, fogMix: 0.55, z: -480, base: 10, amp: 180, freq: 0.005, ridged: true  },
+                    { color: 0xd4b294, fogMix: 0.68, z: -535, base: 18, amp: 200, freq: 0.004, ridged: true  },
+                    { color: 0xe0c4a8, fogMix: 0.80, z: -585, base: 26, amp: 220, freq: 0.004, ridged: false }
+                ],
+                // MOUNTAINS — 第二层山头（近、实、饱和）：两侧岩山，中央留缺口给太阳（参考图2框景）
+                mountains: [
+                    { x: -175, z: -390, r: 130, h: 185, color: 0x7d5f4e, top: 0xf0c090 },
+                    { x: 185,  z: -380, r: 120, h: 175, color: 0x8c6d57, top: 0xf0c090 },
+                    { x: -65,  z: -335, r: 80,  h: 127, color: 0x9c7c62, top: 0xe8b880 },
+                    { x: 85,   z: -325, r: 75,  h: 121, color: 0xa8876a, top: 0xe8b880 }
+                ],
+                // SUMMIT CLOUDS — 太阳两侧大云山（金顶紫底）+ 跑道正下方云团（填底）
+                summitClouds: [
+                    { x: -60, y: 42, z: -430, s: 12, n: 8 },
+                    { x: 70,  y: 36, z: -440, s: 11, n: 7 },
+                    { x: 0,   y: 24, z: -415, s: 9,  n: 6 },
+                    // UNDERTRACK — 跑道下方云团
+                    { x: -11, y: -8, z: -60,  s: 7, n: 5 },
+                    { x: 12,  y: -9, z: -130, s: 8, n: 5 },
+                    { x: 0,   y: -8, z: -30,  s: 6, n: 4 }
+                ],
+                mist: { color: 0xf8e8d0, opacity: 0.45, seed: 902 },
+                sea: { base: 0xf8e4c8, crest: 0xfff4dc, shadow: 0xd8a888, y: -7, drift: 0.018 },
+                cloudLit: 0xffe9b8, cloudShade: 0xc090b8,
+                cloudFields: [
+                    // CLOUD 锚点：太阳两侧的大块受光积云（金顶紫底，逆光剪影）
+                    { seed: 303, w: 0.5, xMin: -240, xMax: 240, yMin: 30, yMax: 96,  zMin: -480, zMax: -360, sMin: 44, sMax: 92,  drift: 0.010 },
+                    // CLOUD 锚点：两山之间的浓雾带（模糊边界，黄昏暖色）
+                    { seed: 404, w: 0.5, xMin: -560, xMax: 560, yMin: 22, yMax: 55,  zMin: -540, zMax: -390, sMin: 95, sMax: 140, drift: 0.007, opacity: 0.8 }
+                ],
+                islands: { grass: 0xa88848, grassRim: 0xc8a858, rock: 0x6b5044, tree: 0xd89820, trunk: 0x5a4028 },
+                islandAnchors: [
+                    { x: -70,  y: 18, z: -262, s: 1.6, trees: 3, seed: 7  },
+                    { x:  76,  y: 26, z: -300, s: 2.0, trees: 2, seed: 19 },
+                    { x: -132, y: 44, z: -382, s: 2.6, trees: 2, seed: 29 },
+                    { x: 142,  y: 38, z: -418, s: 3.0, trees: 1, seed: 47 },
+                    { x:  26,  y: 56, z: -430, s: 2.2, trees: 2, seed: 61 }
+                ]
+            }
+        };
+
+        // ---------- 小工具：种子化 RNG 与 1D 值噪声（纯数学资产，无贴图） ----------
+        function sceneMulberry32(seed) {
+            let s = seed | 0;
+            return function () {
+                s = (s + 0x6D2B79F5) | 0;
+                let t = Math.imul(s ^ (s >>> 15), 1 | s);
+                t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+                return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+            };
+        }
+        function sceneHash1(n) { const s = Math.sin(n) * 43758.5453; return s - Math.floor(s); }
+        function sceneVnoise1(x) {
+            const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+            return sceneHash1(i) * (1 - u) + sceneHash1(i + 1) * u;
+        }
+        // sceneFbm1 — 分形值噪声 0..1；ridged=true 时取脊线形（山脊尖峰感，用于远山主峰）
+        function sceneFbm1(x, seed, ridged) {
+            let v = 0, a = 0.5, fr = 1;
+            for (let o = 0; o < 4; o++) {
+                v += a * sceneVnoise1(x * fr + seed * 13.7 + o * 7.31);
+                fr *= 2.13; a *= 0.5;
+            }
+            v /= 0.9375;
+            if (ridged) { const r = 1 - Math.abs(2 * v - 1); v = r * r * 0.9 + v * 0.1; }
+            return v;
+        }
+
+        // ---------- 共享 GLSL：噪声与雾（天空/云/海同源，保证远景统一） ----------
+        const SCENE_GLSL_NOISE = `
+            float sceneHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float sceneVnoise(vec2 p){
+                vec2 i = floor(p), f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(sceneHash(i), sceneHash(i + vec2(1.0, 0.0)), f.x),
+                           mix(sceneHash(i + vec2(0.0, 1.0)), sceneHash(i + vec2(1.0, 1.0)), f.x), f.y);
+            }
+            float sceneFbm(vec2 p){
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 4; i++) { v += a * sceneVnoise(p); p = p * 2.13 + vec2(11.3, 7.9); a *= 0.5; }
+                return v;
+            }
+        `;
+
+        // ---------- 天穹：三段式渐变天空 shader（银河带/星云/日光晕按模式编译期分支） ----------
+        // 地平线色=雾色（uHorizon）：背景与远景同雾，远景无缝
+        function buildSkyDome(pal, mode) {
+            const uniforms = {
+                uTop: { value: new THREE.Color(pal.skyTop) },
+                uMid: { value: new THREE.Color(pal.skyMid) },
+                uHorizon: { value: new THREE.Color(pal.fog) },
+                uTime: { value: 0 },
+                uMilkyTint: { value: new THREE.Color(pal.milkyTint || 0x000000) },
+                uNebula1: { value: new THREE.Color(pal.nebula1 || 0x000000) },
+                uNebula2: { value: new THREE.Color(pal.nebula2 || 0x000000) },
+                uSunDir: { value: new THREE.Vector3(0, 0.14, -1).normalize() },
+                uSunGlow: { value: new THREE.Color(pal.sunHalo || 0x000000) }
+            };
+            if (mode === 2 && pal.sunPos) {
+                uniforms.uSunDir.value.set(pal.sunPos[0], pal.sunPos[1], pal.sunPos[2]).normalize();
+            }
+            const mat = new THREE.ShaderMaterial({
+                defines: { SKY_MODE: mode },
+                uniforms: uniforms,
+                side: THREE.BackSide, depthWrite: false, fog: false,
+                vertexShader: `
+                    varying vec3 vDir;
+                    void main() {
+                        vDir = position;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: SCENE_GLSL_NOISE + `
+                    varying vec3 vDir;
+                    uniform vec3 uTop, uMid, uHorizon;
+                    uniform vec3 uMilkyTint, uNebula1, uNebula2, uSunGlow;
+                    uniform vec3 uSunDir;
+                    uniform float uTime;
+                    void main() {
+                        vec3 d = normalize(vDir);
+                        float h = clamp(d.y, -0.2, 1.0);
+                        // 三段式大气渐变：地平线(=雾色) → 中层 → 天顶
+                        vec3 col = mix(uMid, uTop, smoothstep(0.15, 0.8, h));
+                        col = mix(uHorizon, col, smoothstep(-0.03, 0.28, h));
+                        #if SKY_MODE == 0
+                        // 银河带：斜跨天穹的大圆亮带 + fbm 云絮 + 尘埃暗带
+                        vec3 bandN = normalize(vec3(0.42, 0.86, 0.25));
+                        vec3 bandU = normalize(cross(bandN, vec3(0.0, 0.0, 1.0)));
+                        vec3 bandV = cross(bandN, bandU);
+                        float band = exp(-pow(dot(d, bandN) * 3.4, 2.0));
+                        float wisp = sceneFbm(vec2(dot(d, bandU), dot(d, bandV)) * 5.0);
+                        float dust = sceneFbm(vec2(dot(d, bandU), dot(d, bandV)) * 11.0 + 4.7);
+                        vec3 mw = uMilkyTint * band * (0.30 + 0.85 * wisp) * (1.0 - 0.6 * smoothstep(0.42, 0.75, dust));
+                        col += mw * 0.5;
+                        // 星云色斑：两团高斯亮斑 × fbm 噪声纹理（紫/青）
+                        vec3 n1d = normalize(vec3(-0.55, 0.42, -0.65));
+                        vec3 n2d = normalize(vec3(0.62, 0.34, 0.42));
+                        float g1 = exp(-pow(distance(d, n1d) * 3.2, 2.0));
+                        float g2 = exp(-pow(distance(d, n2d) * 3.6, 2.0));
+                        col += uNebula1 * g1 * (0.35 + 0.9 * sceneFbm(d.xy * 4.0 + d.z * 2.0)) * 0.55;
+                        col += uNebula2 * g2 * (0.35 + 0.9 * sceneFbm(d.xy * 4.0 + d.z * 2.0 + 9.1)) * 0.5;
+                        #endif
+                        #if SKY_MODE == 2
+                        // 黄昏：太阳方向的天空环境辉光（太阳本体是 billboard，这里补氛围）
+                        float mu = max(dot(d, uSunDir), 0.0);
+                        col += uSunGlow * (pow(mu, 220.0) * 0.55 + pow(mu, 18.0) * 0.30 + pow(mu, 4.5) * 0.14);
+                        #endif
+                        #if SKY_MODE == 1
+                        // 云海：低空薄雾微光 + 大尺度缓慢流动的云影
+                        float mist = pow(1.0 - clamp(h, 0.0, 1.0), 3.0);
+                        col = mix(col, uHorizon, mist * 0.35);
+                        float shade = sceneFbm(d.xz * 2.2 + vec2(uTime * 0.01, uTime * 0.006));
+                        col *= (0.97 + 0.06 * shade);
+                        #endif
+                        gl_FragColor = vec4(col, 1.0);
+                    }
+                `
+            });
+            const dome = new THREE.Mesh(new THREE.SphereGeometry(820, 32, 20), mat);
+            dome.renderOrder = -100;
+            dome.frustumCulled = false;
+            return dome;
+        }
+
+        // ---------- RIDGE — 远山剪影层：fbm 山脊线 + 设计好的逐层混雾比例 ----------
+        // fogMix 就是这层的"大气透视浓度"：越远的层越接近雾色，最远层几乎融入背景
+        function buildRidgeLayer(layer, segs, fogColor, rimColor) {
+            const W = 900; // 半宽：覆盖 FOV75 在 z<-300 的全部可视宽度（含超宽屏）
+            const positions = new Float32Array((segs + 1) * 2 * 3);
+            const indices = [];
+            const seed = (layer.z * -0.13) + 3.1;
+            for (let i = 0; i <= segs; i++) {
+                const x = -W + (2 * W) * i / segs;
+                const h = sceneFbm1(x * layer.freq, seed, layer.ridged);
+                const yTop = layer.base + h * layer.amp;
+                const o = i * 6;
+                positions[o] = x;      positions[o + 1] = yTop;                      positions[o + 2] = 0;
+                positions[o + 3] = x;  positions[o + 4] = layer.base - layer.amp - 120; positions[o + 5] = 0;
+                if (i < segs) {
+                    const a = i * 2;
+                    indices.push(a, a + 1, a + 2, a + 2, a + 1, a + 3);
+                }
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setIndex(indices);
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uColor: { value: new THREE.Color(layer.color) },
+                    uFogColor: { value: new THREE.Color(fogColor) },
+                    uFogMix: { value: layer.fogMix },
+                    uRim: { value: new THREE.Color(rimColor || 0xffffff) },
+                    uBase: { value: layer.base },
+                    uAmp: { value: layer.amp }
+                },
+                fog: false,
+                vertexShader: `
+                    varying float vH01;
+                    uniform float uBase, uAmp;
+                    void main() {
+                        vH01 = clamp((position.y - uBase) / uAmp, 0.0, 1.0);
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying float vH01;
+                    uniform vec3 uColor, uFogColor, uRim;
+                    uniform float uFogMix;
+                    void main() {
+                        // 山顶微亮（大气透视下受光更多），山脚压暗
+                        vec3 col = mix(uColor, uFogColor, uFogMix);
+                        col *= (0.84 + 0.16 * vH01);
+                        // 山脊线受光边（rim）：模拟阳光扫过山顶，强化立体感
+                        col += uRim * smoothstep(0.72, 0.97, vH01) * 0.30;
+                        gl_FragColor = vec4(col, 1.0);
+                    }
+                `
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.position.z = layer.z;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- CLOUDS — 体积云 billboard 群（合并几何，运行期只推时间） ----------
+        // 受光模型：上缘受光(uv.y) → 受光面亮色/背光面暗色（黄昏=金顶紫底，云海=白顶青底）
+        // 构建期按 z 从远到近排序；透明不写深度，靠排序避免穿插闪烁
+        function buildCloudField(field, count, pal) {
+            count = Math.max(3, Math.round(count));
+            const rng = sceneMulberry32(field.seed);
+            const quads = [];
+            for (let i = 0; i < count; i++) {
+                quads.push({
+                    x: field.xMin + rng() * (field.xMax - field.xMin),
+                    y: field.yMin + rng() * (field.yMax - field.yMin),
+                    z: field.zMin + rng() * (field.zMax - field.zMin),
+                    s: field.sMin + rng() * (field.sMax - field.sMin),
+                    seed: rng() * 10.0
+                });
+            }
+            quads.sort((a, b) => b.z - a.z); // 远→近绘制
+            const positions = new Float32Array(count * 12);
+            const uvs = new Float32Array(count * 8);
+            const seeds = new Float32Array(count * 4);
+            const indices = [];
+            for (let qi = 0; qi < count; qi++) {
+                const q = quads[qi], h = q.s * 0.42, o = qi * 12, uo = qi * 8, so = qi * 4;
+                positions[o]     = q.x - q.s; positions[o + 1]  = q.y - h; positions[o + 2]  = q.z;
+                positions[o + 3] = q.x + q.s; positions[o + 4]  = q.y - h; positions[o + 5]  = q.z;
+                positions[o + 6] = q.x + q.s; positions[o + 7]  = q.y + h; positions[o + 8]  = q.z;
+                positions[o + 9] = q.x - q.s; positions[o + 10] = q.y + h; positions[o + 11] = q.z;
+                uvs[uo] = 0; uvs[uo + 1] = 0; uvs[uo + 2] = 1; uvs[uo + 3] = 0;
+                uvs[uo + 4] = 1; uvs[uo + 5] = 1; uvs[uo + 6] = 0; uvs[uo + 7] = 1;
+                for (let k = 0; k < 4; k++) seeds[so + k] = q.seed;
+                const b = qi * 4;
+                indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+            geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+            geo.setIndex(indices);
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uLit: { value: new THREE.Color(pal.cloudLit) },
+                    uShade: { value: new THREE.Color(pal.cloudShade) },
+                    uFogColor: { value: new THREE.Color(pal.fog) },
+                    uFogNear: { value: pal.fogNear },
+                    uFogFar: { value: pal.fogFar },
+                    uDrift: { value: field.drift },
+                    uOpacity: { value: field.opacity || 1.0 }
+                },
+                transparent: true, depthWrite: false, fog: false,
+                vertexShader: `
+                    attribute float aSeed;
+                    varying vec2 vUv; varying float vSeed; varying float vDist;
+                    void main() {
+                        vUv = uv; vSeed = aSeed;
+                        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                        vDist = -mv.z;
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: SCENE_GLSL_NOISE + `
+                    varying vec2 vUv; varying float vSeed; varying float vDist;
+                    uniform vec3 uLit, uShade, uFogColor;
+                    uniform float uTime, uFogNear, uFogFar, uDrift, uOpacity;
+                    void main() {
+                        // 边缘软遮罩 + fbm 云絮（时间驱动缓慢流动）
+                        float edge = 1.0 - smoothstep(0.42, 0.5, length(vUv - 0.5));
+                        float n = sceneFbm(vUv * vec2(3.4, 2.2) + vec2(uTime * uDrift + vSeed * 13.7, vSeed * 7.1));
+                        float alpha = smoothstep(0.34, 0.72, n) * edge * uOpacity;
+                        // 上缘受光：受光面/背光面双色
+                        vec3 col = mix(uShade, uLit, clamp(vUv.y * (0.55 + 0.5 * n), 0.0, 1.0));
+                        // 与场景同源的解析雾：远处云融进雾色，与地平线无缝
+                        col = mix(col, uFogColor, smoothstep(uFogNear, uFogFar, vDist));
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.renderOrder = 2;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- SEA — 云海平面/暖雾海：逐像素 fbm 域扭曲滚动 + 同源雾 ----------
+        // 峰白谷影；远处色融进雾色；跑道立柱从海面自然穿出（悬浮跑道意象）
+        function buildSeaPlane(sea, fogColor, fogNear, fogFar) {
+            const geo = new THREE.PlaneGeometry(1700, 900);
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uBase: { value: new THREE.Color(sea.base) },
+                    uCrest: { value: new THREE.Color(sea.crest) },
+                    uShadow: { value: new THREE.Color(sea.shadow) },
+                    uFogColor: { value: new THREE.Color(fogColor) },
+                    uFogNear: { value: fogNear },
+                    uFogFar: { value: fogFar },
+                    uDrift: { value: sea.drift }
+                },
+                transparent: true, depthWrite: false, fog: false,
+                vertexShader: `
+                    varying vec3 vWorld; varying float vDist;
+                    void main() {
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorld = wp.xyz;
+                        vec4 mv = viewMatrix * wp;
+                        vDist = length(mv.xyz);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: SCENE_GLSL_NOISE + `
+                    varying vec3 vWorld; varying float vDist;
+                    uniform vec3 uBase, uCrest, uShadow, uFogColor;
+                    uniform float uTime, uFogNear, uFogFar, uDrift;
+                    void main() {
+                        vec2 p = vWorld.xz * 0.016;
+                        float t = uTime * uDrift;
+                        // 域扭曲：大涡卷推动小云絮，模拟缓慢翻涌的云海
+                        vec2 warp = vec2(sceneFbm(p * 1.7 - t), sceneFbm(p * 1.6 + t * 0.8));
+                        float n = sceneFbm(p + (warp - 0.5) * 1.6 + vec2(t * 0.7, t * 0.4));
+                        float crest = smoothstep(0.5, 0.75, n);
+                        vec3 col = mix(uShadow, uBase, smoothstep(0.18, 0.7, n));
+                        col = mix(col, uCrest, crest);
+                        float fog = smoothstep(uFogNear, uFogFar, vDist);
+                        // 近景高频云絮：只在不远处浮现（屏幕下半部分填满细节，远处融雾保持干净）
+                        float detail = sceneFbm(p * 4.5 + warp * 1.4 + vec2(t * 1.3, -t * 0.8));
+                        col = mix(col, uCrest, smoothstep(0.55, 0.9, detail) * (1.0 - fog) * 0.6);
+                        col = mix(col, uFogColor, fog);
+                        float alpha = (1.0 - fog * 0.55) * 0.96;
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.position.set(0, sea.y, -320);
+            mesh.renderOrder = 1;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- SUN — 中央逆光太阳：核+双光环，加色混合（黄昏） ----------
+        function buildSunBillboard(pal) {
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uCore: { value: new THREE.Color(pal.sunCore) },
+                    uHalo: { value: new THREE.Color(pal.sunHalo) }
+                },
+                transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+                vertexShader: `
+                    varying vec2 vUv;
+                    void main() {
+                        vUv = uv;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    varying vec2 vUv;
+                    uniform vec3 uCore, uHalo;
+                    void main() {
+                        vec2 pc = vUv * 2.0 - 1.0;
+                        float r = length(pc);
+                        float core = smoothstep(0.17, 0.13, r);
+                        float halo = exp(-r * 3.4) * 0.65 + exp(-r * 1.5) * 0.32;
+                        float ring = exp(-pow((r - 0.35) * 8.0, 2.0)) * 0.20;
+                        float a = clamp(core * 1.2 + halo + ring, 0.0, 1.0);
+                        vec3 col = uCore * core * 1.35 + uHalo * (halo + ring);
+                        gl_FragColor = vec4(col, a);
+                    }
+                `
+            });
+            const mesh = new THREE.Mesh(new THREE.PlaneGeometry(pal.sunSize, pal.sunSize), mat);
+            mesh.position.set(pal.sunPos[0], pal.sunPos[1], pal.sunPos[2]);
+            mesh.renderOrder = 0;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- MID — 中景立体层：立体感的来源（受光实体 + 运动视差） ----------
+        // 内容按 MID_PERIOD 周期排布在跑道两侧（|x|≥12 避开跑道/气流跑道），
+        // 整层随跑动以 0.18 倍速平移并按周期循环 → 近景快/远景慢的运动视差
+        // + Lambert 真实光照明暗，消除"远景像贴画"的扁平感
+        const MID_PERIOD = 120;
+        function midMound(rng, s, base, rim) {
+            // 蓬松云丘：5-8 个压扁球体簇合成一个网格（1丘1次合并，0贴图）
+            const parts = [];
+            const n = 5 + Math.floor(rng() * 4);
+            for (let k = 0; k < n; k++) {
+                const r = s * (0.5 + rng() * 0.55);
+                const g = new THREE.SphereGeometry(r, 7, 5).toNonIndexed();
+                g.scale(1, 0.55 + rng() * 0.2, 0.8 + rng() * 0.3);
+                g.translate((rng() - 0.5) * s * 1.3, (rng() - 0.5) * s * 0.35, (rng() - 0.5) * s * 1.1);
+                g.computeVertexNormals();
+                colorByNormal(g, base, rim, 0.25); // 顶面受光色，底面阴影色
+                parts.push(g);
+            }
+            const out = mergeColoredGeos(parts);
+            parts.forEach(g => g.dispose());
+            return out;
+        }
+        function midBoulder(rng, s, base, rim) {
+            const g = new THREE.IcosahedronGeometry(s, 0).toNonIndexed();
+            g.scale(1, 0.6 + rng() * 0.3, 0.7 + rng() * 0.4);
+            g.computeVertexNormals();
+            colorByNormal(g, base, rim, 0.3);
+            return g;
+        }
+        function midCrystal(rng, s, x, y, z) {
+            // 星空霓虹晶体：拉长八面体，青色自发光点睛
+            const g = new THREE.OctahedronGeometry(s, 0).toNonIndexed();
+            g.scale(0.5, 1.8, 0.5);
+            g.translate(x, y, z);
+            colorFlat(g, new THREE.Color(0x66ffee));
+            return g;
+        }
+        function buildMidLayer(id, q) {
+            // 仅星空调用：暗色浮岩 + 霓虹晶体（陨石小行星氛围感，随跑动视差）
+            // 云海/黄昏不再使用移动物体（用户要求：层次感交给云海托举的山峰与静止云雾）
+            const layer = new THREE.Group();
+            const rng = sceneMulberry32(903);
+            const lambertParts = [], crystalParts = [];
+            const baseCol = new THREE.Color(0x24243a);
+            const rimCol = new THREE.Color(0x3c3c58);
+            const put = function (geo, x, y, z) { geo.translate(x, y, z); lambertParts.push(geo); };
+            for (let i = 0; i < 7; i++) {
+                const side = rng() < 0.5 ? -1 : 1;
+                put(midBoulder(rng, 1 + rng() * 1.8, baseCol, rimCol), side * (16 + rng() * 28), 3 + rng() * 20, -(8 + rng() * (MID_PERIOD - 12)));
+            }
+            for (let i = 0; i < 5; i++) {
+                const side = rng() < 0.5 ? -1 : 1;
+                crystalParts.push(midCrystal(rng, 0.4 + rng() * 0.7, side * (12 + rng() * 20), 3 + rng() * 14, -(10 + rng() * (MID_PERIOD - 14))));
+            }
+            // 合并成 1-2 个静态网格（Lambert 受光主体 + 自发光晶体），整层仅 2 drawcall
+            const litGeo = mergeColoredGeos(lambertParts);
+            lambertParts.forEach(g => g.dispose());
+            const litMesh = new THREE.Mesh(litGeo, new THREE.MeshLambertMaterial({ vertexColors: true, fog: true }));
+            litMesh.frustumCulled = false;
+            layer.add(litMesh);
+            if (crystalParts.length) {
+                const cryGeo = mergeColoredGeos(crystalParts);
+                crystalParts.forEach(g => g.dispose());
+                const cryMesh = new THREE.Mesh(cryGeo, new THREE.MeshBasicMaterial({ vertexColors: true }));
+                cryMesh.frustumCulled = false;
+                layer.add(cryMesh);
+            }
+            return layer;
+        }
+
+        // ---------- MOUNTAINS — 3D 受光山峰：云海托举构图（参考图核心层次） ----------
+        // 低多边形锥体山（棱面明暗），山脚落到 y=-12 沉入云海 → 山峰从云海中拔起
+        // 顶点按高度混色（山顶雪亮），合并为 1 个 Lambert 网格，真实方向光明暗面
+        function buildMountains(pal) {
+            const anchors = pal.mountains || [];
+            if (!anchors.length) return null;
+            const rng = sceneMulberry32(601);
+            const parts = [];
+            for (const m of anchors) {
+                const cone = new THREE.ConeGeometry(m.r * (0.9 + rng() * 0.2), m.h, 6 + Math.floor(rng() * 3)).toNonIndexed();
+                cone.translate(m.x, m.h / 2, m.z);
+                cone.computeVertexNormals();
+                // 黄昏=太阳方向微逆光，云海=右上前方侧光（伪定向光烘焙）
+                const ld = pal.sunPos ? [-0.3, 0.7, 0.55] : [0.4, 0.75, 0.5];
+                bakeShaded(cone, new THREE.Color(m.color), new THREE.Color(m.top), m.h, 0.55, ld[0], ld[1], ld[2], new THREE.Color(pal.fog));
+                parts.push(cone);
+            }
+            const geo = mergeColoredGeos(parts);
+            parts.forEach(g => g.dispose());
+            const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+            // 山体整体下拉加深（约 40 世界单位 ≈ 1/8 屏）：山头降低，山脚透过半透明
+            // 远海填满屏幕下方空区（按实景图计算的平移量）
+            mesh.position.y = -85;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- SUMMIT CLOUDS — 山腰/太阳两侧静止 3D 云团（体积云核心表现） ----------
+        // 球簇云团（受光顶/阴影底），静止缠绕山体；云海=白顶青底，黄昏=金顶紫底
+        function buildSummitClouds(pal) {
+            const anchors = pal.summitClouds || [];
+            if (!anchors.length) return null;
+            const dusk = !!pal.sunPos;
+            const baseCol = new THREE.Color(dusk ? 0xc090b8 : 0xc2d8d2); // 阴影面
+            const rimCol = new THREE.Color(dusk ? 0xffe9b8 : 0xffffff);  // 受光面
+            const rng = sceneMulberry32(dusk ? 711 : 701);
+            const parts = [];
+            for (const c of anchors) {
+                const g = midMound(rng, c.s, baseCol, rimCol);
+                g.translate(c.x, c.y, c.z);
+                parts.push(g);
+            }
+            const geo = mergeColoredGeos(parts);
+            parts.forEach(g => g.dispose());
+            const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, fog: true }));
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- MIST — 体积雾片群：贴海面/山脚漂浮的软雾 billboard（体积雾表现） ----------
+        // 静态合并 1 drawcall；fbm 微流动 + 同源距离雾，近处缠绕远处融雾
+        function buildMistBank(pal, q) {
+            const cfg = pal.mist;
+            if (!cfg) return null;
+            const rng = sceneMulberry32(cfg.seed);
+            const count = Math.max(4, Math.round(q.clouds * 0.35));
+            const quads = [];
+            for (let i = 0; i < count; i++) {
+                quads.push({
+                    x: (rng() - 0.5) * 380, y: -8 + rng() * 2, z: -(40 + rng() * 240),
+                    s: 55 + rng() * 45, seed: rng() * 10
+                });
+            }
+            quads.sort((a, b) => b.z - a.z);
+            const positions = new Float32Array(count * 12);
+            const uvs = new Float32Array(count * 8);
+            const seeds = new Float32Array(count * 4);
+            const indices = [];
+            for (let qi = 0; qi < count; qi++) {
+                const qd = quads[qi], o = qi * 12, uo = qi * 8, so = qi * 4;
+                positions[o]     = qd.x - qd.s; positions[o + 1]  = qd.y;             positions[o + 2]  = qd.z;
+                positions[o + 3] = qd.x + qd.s; positions[o + 4]  = qd.y;             positions[o + 5]  = qd.z;
+                positions[o + 6] = qd.x + qd.s; positions[o + 7]  = qd.y + qd.s * 0.35; positions[o + 8]  = qd.z;
+                positions[o + 9] = qd.x - qd.s; positions[o + 10] = qd.y + qd.s * 0.35; positions[o + 11] = qd.z;
+                uvs[uo] = 0; uvs[uo + 1] = 0; uvs[uo + 2] = 1; uvs[uo + 3] = 0;
+                uvs[uo + 4] = 1; uvs[uo + 5] = 1; uvs[uo + 6] = 0; uvs[uo + 7] = 1;
+                for (let k = 0; k < 4; k++) seeds[so + k] = qd.seed;
+                const b = qi * 4;
+                indices.push(b, b + 1, b + 2, b, b + 2, b + 3);
+            }
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+            geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+            geo.setAttribute('aSeed', new THREE.BufferAttribute(seeds, 1));
+            geo.setIndex(indices);
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uColor: { value: new THREE.Color(cfg.color) },
+                    uFogColor: { value: new THREE.Color(pal.fog) },
+                    uFogNear: { value: pal.fogNear },
+                    uFogFar: { value: pal.fogFar },
+                    uOpacity: { value: cfg.opacity }
+                },
+                transparent: true, depthWrite: false, fog: false,
+                vertexShader: `
+                    attribute float aSeed;
+                    varying vec2 vUv; varying float vSeed; varying float vDist;
+                    void main() {
+                        vUv = uv; vSeed = aSeed;
+                        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                        vDist = -mv.z;
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: SCENE_GLSL_NOISE + `
+                    varying vec2 vUv; varying float vSeed; varying float vDist;
+                    uniform vec3 uColor, uFogColor;
+                    uniform float uTime, uFogNear, uFogFar, uOpacity;
+                    void main() {
+                        // 横长椭圆软边 + fbm 流动（体积雾的呼吸感）
+                        float edge = 1.0 - smoothstep(0.3, 0.5, length((vUv - 0.5) * vec2(1.0, 2.2)));
+                        float n = sceneFbm(vUv * 3.0 + vec2(uTime * 0.03 + vSeed * 9.7, vSeed * 5.3));
+                        float alpha = edge * (0.55 + 0.45 * n) * uOpacity;
+                        vec3 col = mix(uColor, uFogColor, smoothstep(uFogNear, uFogFar, vDist));
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.renderOrder = 1;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- FOGCARPET — 跑道下方约 5m 的大体积雾毯：遮蔽底部空区 + 渐变 ----------
+        // 水平雾面（y=-4.5，跑道面 0.5 下方 5m）：近处浓（屏幕底部近实色）、
+        // 远处 30→260 渐薄融雾 → 天然的渐变；fbm 噪声翻涌给体积雾流动感
+        function buildFogCarpet(pal) {
+            const geo = new THREE.PlaneGeometry(1700, 900);
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uColor: { value: new THREE.Color(pal.mist ? pal.mist.color : 0xffffff) },
+                    uFogColor: { value: new THREE.Color(pal.fog) },
+                    uShadow: { value: new THREE.Color(pal.sea ? pal.sea.shadow : 0xcccccc) },
+                    uFogNear: { value: pal.fogNear },
+                    uFogFar: { value: pal.fogFar },
+                    uOpacity: { value: 1.0 }
+                },
+                transparent: true, depthWrite: false, fog: false,
+                vertexShader: `
+                    varying vec3 vWorld; varying float vDist;
+                    void main() {
+                        vec4 wp = modelMatrix * vec4(position, 1.0);
+                        vWorld = wp.xyz;
+                        vec4 mv = viewMatrix * wp;
+                        vDist = length(mv.xyz);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: SCENE_GLSL_NOISE + `
+                    varying vec3 vWorld; varying float vDist;
+                    uniform vec3 uColor, uFogColor, uShadow;
+                    uniform float uTime, uFogNear, uFogFar, uOpacity;
+                    void main() {
+                        vec2 p = vWorld.xz * 0.02;
+                        float t = uTime * 0.02;
+                        // 域扭曲翻涌：雾絮缓慢流动
+                        vec2 warp = vec2(sceneFbm(p * 1.3 - t * 0.7), sceneFbm(p * 1.2 + t * 0.5));
+                        float n = sceneFbm(p * 1.6 + (warp - 0.5) * 2.2 + vec2(t, -t * 0.6));
+                        // 渐变核心：近处近实色（遮蔽底部空区）、远处 40→320 渐薄
+                        float distFade = 1.0 - smoothstep(40.0, 320.0, vDist);
+                        float alpha = smoothstep(0.05, 0.35, n) * distFade * uOpacity;
+                        // 颜色：亮雾白为主（与海面明确区分），雾谷轻微压暗，远处融向场景雾色
+                        vec3 col = mix(uColor * 0.94, uColor, smoothstep(0.2, 0.8, n));
+                        col = mix(col, uShadow, (1.0 - smoothstep(0.1, 0.45, n)) * 0.25);
+                        col = mix(col, uFogColor, smoothstep(uFogNear * 0.8, uFogFar * 0.75, vDist));
+                        gl_FragColor = vec4(col, alpha);
+                    }
+                `
+            });
+            const mesh = new THREE.Mesh(geo, mat);
+            mesh.rotation.x = -Math.PI / 2;
+            mesh.position.set(0, -4.5, -250);
+            mesh.renderOrder = 1;
+            mesh.frustumCulled = false;
+            return mesh;
+        }
+
+        // ---------- 顶点着色工具：给合并几何上色（岛体分色） ----------
+        function colorFlat(geo, color) {
+            const n = geo.attributes.position.count;
+            const cols = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) { cols[i * 3] = color.r; cols[i * 3 + 1] = color.g; cols[i * 3 + 2] = color.b; }
+            geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        }
+        function colorByNormal(geo, base, rim, threshold) {
+            const nrmA = geo.attributes.normal;
+            const n = nrmA.count;
+            const cols = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) {
+                const c = nrmA.getY(i) > threshold ? rim : base;
+                cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+            }
+            geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        }
+        function bakeShaded(geo, base, top, hMax, startT, lightX, lightY, lightZ, fogColor) {
+            // 伪定向光烘焙 + 底部渐变入雾色：山脚与云海无缝衔接（消除地平线式切边）
+            // 材质用 MeshBasicMaterial → 任何光照系统下颜色都稳定可见（修黑色山问题）
+            const posA = geo.attributes.position, nrmA = geo.attributes.normal;
+            const n = posA.count;
+            const cols = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) {
+                const dl = nrmA.getX(i) * lightX + nrmA.getY(i) * lightY + nrmA.getZ(i) * lightZ;
+                const lum = 0.55 + 0.45 * Math.max(0, dl); // 0.55 底光防死黑
+                const t = Math.min(1, Math.max(0, posA.getY(i) / hMax));
+                const f = Math.max(0, (t - startT) / (1 - startT));
+                // 底部 30% 高度渐变到雾色：山脚"沉入"云海而不是被切平
+                const fade = Math.min(1, Math.max(0, (t - 0.02) / 0.3));
+                const r = (base.r + (top.r - base.r) * f) * lum;
+                const g = (base.g + (top.g - base.g) * f) * lum;
+                const b = (base.b + (top.b - base.b) * f) * lum;
+                cols[i * 3]     = fogColor.r + (r - fogColor.r) * fade;
+                cols[i * 3 + 1] = fogColor.g + (g - fogColor.g) * fade;
+                cols[i * 3 + 2] = fogColor.b + (b - fogColor.b) * fade;
+            }
+            geo.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+        }
+        function mergeColoredGeos(list) {
+            let total = 0;
+            for (const g of list) total += g.attributes.position.count;
+            const pos = new Float32Array(total * 3), col = new Float32Array(total * 3);
+            let off = 0;
+            for (const g of list) {
+                pos.set(g.attributes.position.array, off * 3);
+                col.set(g.attributes.color.array, off * 3);
+                off += g.attributes.position.count;
+            }
+            const out = new THREE.BufferGeometry();
+            out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+            out.setAttribute('color', new THREE.BufferAttribute(col, 3));
+            return out;
+        }
+
+        // 共享岛体材质（顶点色区分草顶/岩底/树），重建时跳过销毁
+        const sceneIslandMaterial = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false });
+        sceneIslandMaterial.__sceneShared = true;
+
+        // ---------- ISLANDS — 悬浮岛：单网格合并（1岛1drawcall），草顶/岩底/树点睛 ----------
+        function buildIsland(a, colors) {
+            const s = a.s;
+            const rng = sceneMulberry32(a.seed);
+            const cGrass = new THREE.Color(colors.grass), cRim = new THREE.Color(colors.grassRim);
+            const cRock = new THREE.Color(colors.rock), cTree = new THREE.Color(colors.tree), cTrunk = new THREE.Color(colors.trunk);
+            const parts = [];
+            // 草顶圆台（法线朝上的面用亮草色 = 简易受光）
+            const grass = new THREE.CylinderGeometry(6.4 * s, 5.2 * s, 1.8 * s, 9).toNonIndexed();
+            colorByNormal(grass, cGrass, cRim, 0.5);
+            parts.push(grass);
+            // 岩底倒锥（悬浮岛的根部）
+            const rock = new THREE.ConeGeometry(5.2 * s, 10 * s, 8).toNonIndexed();
+            rock.rotateX(Math.PI);
+            rock.translate(0, -5.5 * s, 0);
+            colorFlat(rock, cRock);
+            parts.push(rock);
+            // 树：冠锥 + 干
+            for (let t = 0; t < a.trees; t++) {
+                const tx = (rng() - 0.5) * 8.5 * s;
+                const tz = (rng() - 0.5) * 8.5 * s;
+                const th = (2.2 + rng() * 1.6) * s;
+                const trunk = new THREE.CylinderGeometry(0.14 * s, 0.2 * s, th * 0.55, 5).toNonIndexed();
+                trunk.translate(tx, 0.9 * s + th * 0.27, tz);
+                colorFlat(trunk, cTrunk);
+                parts.push(trunk);
+                const crown = new THREE.ConeGeometry((1.0 + rng() * 0.5) * s, th, 6).toNonIndexed();
+                crown.translate(tx, 0.9 * s + th * 0.55 + th * 0.5, tz);
+                colorFlat(crown, cTree);
+                parts.push(crown);
+            }
+            const geo = mergeColoredGeos(parts);
+            parts.forEach(g => { g.dispose(); });
+            const mesh = new THREE.Mesh(geo, sceneIslandMaterial);
+            const group = new THREE.Group();
+            group.add(mesh);
+            group.position.set(a.x, a.y, a.z);
+            return { group: group };
+        }
+
+        // ---------- STARS — 星壳数据：一次生成高档数据，各档取前缀（同流裁剪不重排） ----------
+        const STAR_MAX = SCENE_QUALITY.high.stars;
+        function buildStarShellData(count) {
+            const rng = sceneMulberry32(20260601);
+            const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+            const size = new Float32Array(count), phase = new Float32Array(count);
+            const tints = [new THREE.Color(0xffffff), new THREE.Color(0xbfd4ff), new THREE.Color(0xffe8c0)]; // 白/蓝白/暖金
+            for (let i = 0; i < count; i++) {
+                let x, y, z, len;
+                do { x = rng() * 2 - 1; y = rng() * 2 - 1; z = rng() * 2 - 1; len = Math.sqrt(x * x + y * y + z * z); } while (len < 0.0001);
+                x /= len; y /= len; z /= len;
+                if (y < -0.06) y = -y; // 地平线以下镜像到天上
+                if (z > 0) z = -z;     // 集中在玩家前方半球
+                const r = 470 + rng() * 280;
+                pos[i * 3] = x * r; pos[i * 3 + 1] = y * r; pos[i * 3 + 2] = z * r;
+                const u = rng();
+                const c = tints[u < 0.7 ? 0 : (u < 0.88 ? 1 : 2)];
+                col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+                size[i] = rng() < 0.08 ? 2.6 + rng() * 1.8 : 1.1 + rng() * 1.3;
+                phase[i] = rng();
+            }
+            return { pos: pos, col: col, size: size, phase: phase };
+        }
+        function buildStarMaterial() {
+            return new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uPR: { value: renderer.getPixelRatio() },
+                    uTwinkle: { value: 1 }
+                },
+                transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+                vertexShader: `
+                    attribute vec3 aColor;
+                    attribute float aSize;
+                    attribute float aPhase;
+                    uniform float uTime, uPR, uTwinkle;
+                    varying vec3 vColor; varying float vTw;
+                    void main() {
+                        vColor = aColor;
+                        // 逐星相位错开的闪烁（低档可置 uTwinkle=0 静止）
+                        vTw = 1.0 - uTwinkle * (0.5 - 0.5 * sin(uTime * (1.2 + aPhase * 2.4) + aPhase * 40.0));
+                        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = aSize * uPR * (0.8 + 0.4 * vTw);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor; varying float vTw;
+                    void main() {
+                        vec2 pc = gl_PointCoord * 2.0 - 1.0;
+                        float d = length(pc);
+                        float a = smoothstep(1.0, 0.15, d);
+                        a *= a;
+                        gl_FragColor = vec4(vColor * (0.75 + 0.45 * vTw), a);
+                    }
+                `
+            });
+        }
+        function applyStarShell(starsObj, data, count) {
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(data.pos.slice(0, count * 3), 3));
+            geo.setAttribute('aColor', new THREE.BufferAttribute(data.col.slice(0, count * 3), 3));
+            geo.setAttribute('aSize', new THREE.BufferAttribute(data.size.slice(0, count), 1));
+            geo.setAttribute('aPhase', new THREE.BufferAttribute(data.phase.slice(0, count), 1));
+            if (starsObj.geometry) starsObj.geometry.dispose();
+            starsObj.geometry = geo;
+        }
+
+        // ---------- SCENE FX 主控 ----------
+        const SCENE_FX = {
+            sceneId: null, quality: null,
+            groups: {}, built: {},
+            time: 0, lastT: 0,
+            starCache: null,   // 高档星壳数据缓存
+            islands: [],       // 当前场景悬浮岛（起伏动画）
+            stars: null        // 复用游戏已有的 stars 对象（星空场景）
+        };
+
+        SCENE_FX.storageGet = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
+        SCENE_FX.storageSet = function (k, v) { try { localStorage.setItem(k, v); } catch (e) {} };
+
+        SCENE_FX.ensureBuilt = function (id) {
+            if (SCENE_FX.built[id] === SCENE_FX.quality) return;
+            const pal = SCENE_PALETTES[id];
+            const q = SCENE_QUALITY[SCENE_FX.quality];
+            // 丢弃旧组（几何/材质回收，共享岛体材质除外）
+            const old = SCENE_FX.groups[id];
+            if (old) {
+                old.traverse(function (o) {
+                    if (o.geometry) o.geometry.dispose();
+                    if (o.material && o.material.dispose && !o.material.__sceneShared) o.material.dispose();
+                });
+                scene.remove(old);
+            }
+            SCENE_FX.islands = SCENE_FX.islands.filter(function (it) { return it.sceneId !== id; });
+            const group = new THREE.Group();
+            const mats = [];
+            if (id === 'starfield') {
+                const dome = buildSkyDome(pal, 0);
+                mats.push(dome.material);
+                group.add(dome);
+                if (!SCENE_FX.starCache) SCENE_FX.starCache = buildStarShellData(STAR_MAX);
+                applyStarShell(SCENE_FX.stars, SCENE_FX.starCache, q.stars);
+                mats.push(SCENE_FX.stars.material);
+                group.add(SCENE_FX.stars);
+            } else {
+                const mode = id === 'cloudsea' ? 1 : 2;
+                const dome = buildSkyDome(pal, mode);
+                mats.push(dome.material);
+                group.add(dome);
+                // RIDGE 远山层
+                for (const layer of pal.ridges) group.add(buildRidgeLayer(layer, q.ridgeSegs, pal.fog, pal.ridgeRim));
+                // SEA 云海/雾海平面
+                if (pal.sea) {
+                    const sea = buildSeaPlane(pal.sea, pal.fog, pal.fogNear, pal.fogFar);
+                    mats.push(sea.material);
+                    group.add(sea);
+                }
+                // CLOUDS 体积云团
+                for (const field of (pal.cloudFields || [])) {
+                    const cf = buildCloudField(field, q.clouds * field.w, pal);
+                    mats.push(cf.material);
+                    group.add(cf);
+                }
+                // ISLANDS 悬浮岛（低档截取锚点表前缀）
+                const anchors = pal.islandAnchors.slice(0, q.islands);
+                for (const a of anchors) {
+                    const isl = buildIsland(a, pal.islands);
+                    group.add(isl.group);
+                    SCENE_FX.islands.push({
+                        sceneId: id, group: isl.group, baseY: a.y,
+                        amp: 1.2 + a.s * 0.5,
+                        speed: 0.3 + (a.seed % 10) * 0.04,
+                        phase: a.seed
+                    });
+                }
+                // SUN 中央逆光太阳（黄昏）
+                if (pal.sunPos) group.add(buildSunBillboard(pal));
+            }
+            if (id === 'starfield') {
+                // MID 星空专属：浮岩+晶体（陨石氛围），随跑动视差——用户认可保留
+                const midLayer = buildMidLayer(id, q);
+                group.add(midLayer);
+                group.userData.midLayer = midLayer;
+            } else {
+                // 云海/黄昏：3D 山峰（云海托举）+ 山腰云团 + 体积雾片，全部静止无移动物
+                const mountains = buildMountains(pal);
+                if (mountains) group.add(mountains);
+                const summit = buildSummitClouds(pal);
+                if (summit) { mats.push(summit.material); group.add(summit); }
+                const mist = buildMistBank(pal, q);
+                if (mist) { mats.push(mist.material); group.add(mist); }
+                // FOGCARPET 跑道下方大雾毯：遮底部空区 + 渐变雾
+                const carpet = buildFogCarpet(pal);
+                if (carpet) { mats.push(carpet.material); group.add(carpet); }
+            }
+            group.userData.mats = mats;
+            group.visible = false;
+            scene.add(group);
+            SCENE_FX.groups[id] = group;
+            SCENE_FX.built[id] = SCENE_FX.quality;
+        };
+
+        SCENE_FX.applyScene = function (id) {
+            try {
+                if (!SCENE_PALETTES[id]) id = 'starfield';
+                SCENE_FX.sceneId = id;
+                SCENE_FX.storageSet('tg_scene', id);
+                SCENE_FX.ensureBuilt(id);
+                const pal = SCENE_PALETTES[id];
+                for (const k in SCENE_FX.groups) SCENE_FX.groups[k].visible = (k === id);
+                // 雾与灯光随氛围切换（跑道材质 fog:true 自动跟随）
+                scene.fog.color.setHex(pal.fog);
+                scene.fog.near = pal.fogNear;
+                scene.fog.far = pal.fogFar;
+                scene.background.setHex(pal.fog);
+                ambientLight.color.setHex(pal.ambient[0]);
+                ambientLight.intensity = pal.ambient[1];
+                directionalLight.color.setHex(pal.sunLight[0]);
+                directionalLight.intensity = pal.sunLight[1];
+                directionalLight.position.set(pal.sunLight[2], pal.sunLight[3], pal.sunLight[4]);
+                // 白天/黄昏：轨道提亮（临时材质调色，星空恢复原值）+ 剪掉玩家点光（日景违和）
+                if (pal.trackTint) {
+                    trackMaterial.color.setHex(pal.trackTint.track);
+                    wallMaterial.color.setHex(pal.trackTint.wall);
+                    trackMaterial.metalness = pal.trackTint.metalness;
+                    trackMaterial.roughness = pal.trackTint.roughness;
+                    wallMaterial.metalness = pal.trackTint.metalness;
+                    wallMaterial.roughness = 0.4;
+                    playerLight.intensity = 0;
+                } else {
+                    trackMaterial.color.setHex(0x222244);
+                    wallMaterial.color.setHex(0x4444aa);
+                    trackMaterial.metalness = 0.5;
+                    trackMaterial.roughness = 0.5;
+                    wallMaterial.metalness = 0.7;
+                    wallMaterial.roughness = 0.3;
+                    playerLight.intensity = 1.5;
+                }
+            } catch (err) { console.warn('场景切换失败:', err); }
+        };
+
+        SCENE_FX.applyPixelRatio = function () {
+            const base = Math.min(window.devicePixelRatio || 1, 2);
+            renderer.setPixelRatio(base * SCENE_QUALITY[SCENE_FX.quality].pixelScale);
+            if (SCENE_FX.stars && SCENE_FX.stars.material.uniforms) {
+                SCENE_FX.stars.material.uniforms.uPR.value = renderer.getPixelRatio();
+            }
+        };
+
+        // MID 层运动视差：由游戏主循环传入实际移动距离，中景以 0.18 倍速平移循环
+        // → 近景元素跑得比远景快，大脑从这里读出"深度"（立体感核心）
+        SCENE_FX.parallax = function (moveDist) {
+            const g = SCENE_FX.groups[SCENE_FX.sceneId];
+            const layer = g && g.userData.midLayer;
+            if (!layer) return;
+            layer.position.z += moveDist * 0.18;
+            if (layer.position.z > MID_PERIOD) layer.position.z -= MID_PERIOD;
+        };
+
+        SCENE_FX.setQuality = function (tier) {
+            try {
+                if (!SCENE_QUALITY[tier]) tier = 'low';
+                SCENE_FX.quality = tier;
+                SCENE_FX.storageSet('tg_quality', tier);
+                SCENE_FX.applyPixelRatio();
+                for (const k in SCENE_FX.built) SCENE_FX.built[k] = null; // 强制下次重建
+                SCENE_FX.ensureBuilt(SCENE_FX.sceneId);
+                SCENE_FX.applyScene(SCENE_FX.sceneId);
+            } catch (err) { console.warn('画质切换失败:', err); }
+        };
+
+        SCENE_FX.update = function (currentTime) {
+            try {
+                if (!SCENE_FX.lastT) SCENE_FX.lastT = currentTime;
+                let dt = (currentTime - SCENE_FX.lastT) / 1000;
+                SCENE_FX.lastT = currentTime;
+                if (dt < 0 || dt > 0.1) dt = 0.016; // 页签切回防跳变
+                SCENE_FX.time += dt;
+                const g = SCENE_FX.groups[SCENE_FX.sceneId];
+                if (!g || !g.visible) return;
+                // 天穹/云海/云团/星壳时间推进（全部动效在着色器内完成）
+                const mats = g.userData.mats || [];
+                for (let i = 0; i < mats.length; i++) {
+                    if (mats[i].uniforms && mats[i].uniforms.uTime) mats[i].uniforms.uTime.value = SCENE_FX.time;
+                }
+                // 悬浮岛缓慢起伏（相位错开，避免同步跳动）
+                for (let i = 0; i < SCENE_FX.islands.length; i++) {
+                    const it = SCENE_FX.islands[i];
+                    if (it.sceneId === SCENE_FX.sceneId) {
+                        it.group.position.y = it.baseY + Math.sin(SCENE_FX.time * it.speed + it.phase) * it.amp;
+                    }
+                }
+            } catch (err) { /* 场景动效失败不影响游戏 */ }
+        };
+
+        SCENE_FX.init = function () {
+            try {
+                const savedScene = SCENE_FX.storageGet('tg_scene');
+                const savedQuality = SCENE_FX.storageGet('tg_quality');
+                // 云海/黄昏暂未上线（敬请期待）：存档若是锁定场景则回落星空
+                const LOCKED_SCENES = ['cloudsea', 'duskglow'];
+                SCENE_FX.sceneId = (SCENE_PALETTES[savedScene] && LOCKED_SCENES.indexOf(savedScene) === -1) ? savedScene : 'starfield';
+                const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+                SCENE_FX.quality = SCENE_QUALITY[savedQuality] ? savedQuality : (isMobile ? 'low' : 'high');
+                // 星星对象移交星空场景组并升级为闪烁星壳材质
+                SCENE_FX.stars = stars;
+                scene.remove(stars);
+                const oldMat = stars.material;
+                stars.material = buildStarMaterial();
+                if (oldMat && oldMat.dispose) oldMat.dispose();
+                SCENE_FX.applyPixelRatio();
+                SCENE_FX.applyScene(SCENE_FX.sceneId);
+            } catch (err) {
+                console.warn('场景氛围系统初始化失败（游戏继续，使用默认星空）:', err);
+            }
+        };
+        SCENE_FX.init();
+
         const gameState = {
             // 速度系统
             baseSpeed: GAME_CONFIG.player.baseSpeed,      // 基础速度（会持续增长）
@@ -2976,6 +4229,22 @@ let nextDownwardAirflowDistance = 0;
         const progressBar = document.getElementById('progress-bar');
         const progressText = document.getElementById('progress-text');
         const coinAnimationContainer = document.getElementById('coin-animation-container');
+        const settingsPanel = document.getElementById('settings-panel');
+        const sceneOptionButtons = Array.prototype.slice.call(document.querySelectorAll('#scene-options .settings-option'));
+        const qualityOptionButtons = Array.prototype.slice.call(document.querySelectorAll('#quality-options .settings-option'));
+
+        // 设置面板：打开时刷新高亮项（场景/画质即时生效并持久化）
+        function refreshSettingsUI() {
+            sceneOptionButtons.forEach(b => b.classList.toggle('active', b.dataset.scene === SCENE_FX.sceneId));
+            qualityOptionButtons.forEach(b => b.classList.toggle('active', b.dataset.quality === SCENE_FX.quality));
+        }
+        function openSettings() {
+            refreshSettingsUI();
+            settingsPanel.classList.add('show');
+        }
+        function closeSettings() {
+            settingsPanel.classList.remove('show');
+        }
 
         // 创建飞行金币动画（从障碍物位置飞向积分显示）
         function createFlyingCoins(x, y, z, count) {
@@ -3345,7 +4614,19 @@ let nextDownwardAirflowDistance = 0;
         document.getElementById('start-button').addEventListener('click', startGame);
         document.getElementById('multiplayer-button').addEventListener('click', goToMultiplayer);
         document.getElementById('gallery-button').addEventListener('click', goToGallery);
+        document.getElementById('settings-button').addEventListener('click', openSettings);
+        document.getElementById('pause-settings-button').addEventListener('click', openSettings);
+        document.getElementById('settings-close').addEventListener('click', closeSettings);
         document.getElementById('fullscreen-button').addEventListener('click', toggleFullscreen);
+        sceneOptionButtons.forEach(b => b.addEventListener('click', () => {
+            if (b.disabled) return; // 敬请期待场景暂不可选
+            SCENE_FX.applyScene(b.dataset.scene);
+            refreshSettingsUI();
+        }));
+        qualityOptionButtons.forEach(b => b.addEventListener('click', () => {
+            SCENE_FX.setQuality(b.dataset.quality);
+            refreshSettingsUI();
+        }));
         document.getElementById('resume-button').addEventListener('click', resumeGame);
         document.getElementById('quit-button').addEventListener('click', returnToMenu);
         document.getElementById('restart-button').addEventListener('click', startGame);
@@ -3623,6 +4904,7 @@ let nextDownwardAirflowDistance = 0;
             camera.aspect = window.innerWidth / window.innerHeight;
             camera.updateProjectionMatrix();
             renderer.setSize(window.innerWidth, window.innerHeight);
+            SCENE_FX.applyPixelRatio();
         });
 
         // 障碍物交互检测结果
@@ -5282,6 +6564,9 @@ let nextDownwardAirflowDistance = 0;
                 stars.position.z = -50;
             }
 
+            // 中景立体层视差推进（立体感来源）
+            SCENE_FX.parallax(moveDistance);
+
             playerLight.position.x = gameState.currentX;
             playerLight.position.z = playerSphere.position.z - 2;
             playerLight.position.y = playerSphere.position.y + 1;
@@ -5337,6 +6622,9 @@ let nextDownwardAirflowDistance = 0;
             requestAnimationFrame(animate);
 
             updateGame(currentTime);
+
+            // 场景氛围动效（云漂移/星闪/岛起伏），暂停时画面仍保持生命感
+            SCENE_FX.update(currentTime);
 
             renderer.render(scene, camera);
         }
