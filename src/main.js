@@ -2075,25 +2075,213 @@ let nextDownwardAirflowDistance = 0;
             scene.add(windRing);
         }
 
-        const starCount = 500;
-        const starsGeometry = new THREE.BufferGeometry();
-        const starPositions = new Float32Array(starCount * 3);
+        // ========== 星空优化：银河带天穹 + 闪烁星壳（体积云雾同源噪声，零贴图） ==========
+        // 与主分支同源的 GLSL 噪声共享库；银河/星云/星闪全部在着色器内完成
+        const SCENE_GLSL_NOISE = `
+            float sceneHash(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float sceneVnoise(vec2 p){
+                vec2 i = floor(p), f = fract(p);
+                f = f * f * (3.0 - 2.0 * f);
+                return mix(mix(sceneHash(i), sceneHash(i + vec2(1.0, 0.0)), f.x),
+                           mix(sceneHash(i + vec2(0.0, 1.0)), sceneHash(i + vec2(1.0, 1.0)), f.x), f.y);
+            }
+            float sceneFbm(vec2 p){
+                float v = 0.0, a = 0.5;
+                for (int i = 0; i < 4; i++) { v += a * sceneVnoise(p); p = p * 2.13 + vec2(11.3, 7.9); a *= 0.5; }
+                return v;
+            }
+        `;
+        // QUALITY — 画质档位表：pixelScale 乘在 min(dpr,2) 上；stars 为星壳取用数量前缀
+        // 抖音端均为手机：默认低档省电防发热（可在设置中调高）
+        const SCENE_QUALITY = {
+            high:   { pixelScale: 1.0,  stars: 900 },
+            medium: { pixelScale: 0.72, stars: 560 },
+            low:    { pixelScale: 0.5,  stars: 300 }
+        };
+        // PALETTE — 星空色板（深空蓝黑 + 银河带 + 紫青星云，保持原冷色霓虹基调）
+        const SCENE_PALETTES = {
+            starfield: {
+                skyTop: 0x04040f, skyMid: 0x0a0a1e, fog: 0x0a0a1a,
+                milkyTint: 0x9db4e8, nebula1: 0x4a3a8c, nebula2: 0x1c6a96
+            }
+        };
+        // 场景存档（tt 存储适配；云海/黄昏未上线，仅星空可选）
+        function sceneStorageGet(k) { try { return tt.getStorageSync(k); } catch (e) { return null; } }
+        function sceneStorageSet(k, v) { try { tt.setStorageSync(k, v); } catch (e) {} }
 
-        for (let i = 0; i < starCount; i++) {
-            starPositions[i * 3] = (Math.random() - 0.5) * 100;
-            starPositions[i * 3 + 1] = Math.random() * 50 + 10;
-            starPositions[i * 3 + 2] = (Math.random() - 0.5) * 200 - 50;
+        // ---------- 天穹：三段式渐变星空 shader（银河带 + 星云色斑） ----------
+        // 地平线色=雾色（uHorizon）：背景与远景同雾，远景无缝
+        function buildSkyDome(pal) {
+            const mat = new THREE.ShaderMaterial({
+                uniforms: {
+                    uTop: { value: new THREE.Color(pal.skyTop) },
+                    uMid: { value: new THREE.Color(pal.skyMid) },
+                    uHorizon: { value: new THREE.Color(pal.fog) },
+                    uTime: { value: 0 },
+                    uMilkyTint: { value: new THREE.Color(pal.milkyTint) },
+                    uNebula1: { value: new THREE.Color(pal.nebula1) },
+                    uNebula2: { value: new THREE.Color(pal.nebula2) }
+                },
+                side: THREE.BackSide, depthWrite: false, fog: false,
+                vertexShader: `
+                    varying vec3 vDir;
+                    void main() {
+                        vDir = position;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: SCENE_GLSL_NOISE + `
+                    varying vec3 vDir;
+                    uniform vec3 uTop, uMid, uHorizon;
+                    uniform vec3 uMilkyTint, uNebula1, uNebula2;
+                    uniform float uTime;
+                    void main() {
+                        vec3 d = normalize(vDir);
+                        float h = clamp(d.y, -0.2, 1.0);
+                        // 三段式大气渐变：地平线(=雾色) → 中层 → 天顶
+                        vec3 col = mix(uMid, uTop, smoothstep(0.15, 0.8, h));
+                        col = mix(uHorizon, col, smoothstep(-0.03, 0.28, h));
+                        // 银河带：斜跨天穹的大圆亮带 + fbm 云絮 + 尘埃暗带（缓慢漂移）
+                        vec3 bandN = normalize(vec3(0.42, 0.86, 0.25));
+                        vec3 bandU = normalize(cross(bandN, vec3(0.0, 0.0, 1.0)));
+                        vec3 bandV = cross(bandN, bandU);
+                        float band = exp(-pow(dot(d, bandN) * 3.4, 2.0));
+                        float wisp = sceneFbm(vec2(dot(d, bandU), dot(d, bandV)) * 5.0 + vec2(uTime * 0.004, 0.0));
+                        float dust = sceneFbm(vec2(dot(d, bandU), dot(d, bandV)) * 11.0 + 4.7);
+                        vec3 mw = uMilkyTint * band * (0.30 + 0.85 * wisp) * (1.0 - 0.6 * smoothstep(0.42, 0.75, dust));
+                        col += mw * 0.5;
+                        // 星云色斑：两团高斯亮斑 × fbm 噪声纹理（紫/青）
+                        vec3 n1d = normalize(vec3(-0.55, 0.42, -0.65));
+                        vec3 n2d = normalize(vec3(0.62, 0.34, 0.42));
+                        float g1 = exp(-pow(distance(d, n1d) * 3.2, 2.0));
+                        float g2 = exp(-pow(distance(d, n2d) * 3.6, 2.0));
+                        col += uNebula1 * g1 * (0.35 + 0.9 * sceneFbm(d.xy * 4.0 + d.z * 2.0)) * 0.55;
+                        col += uNebula2 * g2 * (0.35 + 0.9 * sceneFbm(d.xy * 4.0 + d.z * 2.0 + 9.1)) * 0.5;
+                        gl_FragColor = vec4(col, 1.0);
+                    }
+                `
+            });
+            const dome = new THREE.Mesh(new THREE.SphereGeometry(820, 32, 20), mat);
+            dome.renderOrder = -100;
+            dome.frustumCulled = false;
+            return dome;
         }
 
-        starsGeometry.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
-        const starsMaterial = new THREE.PointsMaterial({
-            color: 0xffffff,
-            size: 0.3,
-            transparent: true,
-            opacity: 0.8
-        });
-        const stars = new THREE.Points(starsGeometry, starsMaterial);
+        // 种子随机（星壳数据可复现，各画质档取前缀不重排）
+        function sceneMulberry32(a) {
+            return function () {
+                a |= 0; a = a + 0x6D2B79F5 | 0;
+                let t = Math.imul(a ^ a >>> 15, 1 | a);
+                t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+                return ((t ^ t >>> 14) >>> 0) / 4294967296;
+            };
+        }
+
+        // ---------- STARS — 星壳数据：一次生成高档数据，各档取前缀（同流裁剪不重排） ----------
+        const STAR_MAX = SCENE_QUALITY.high.stars;
+        function buildStarShellData(count) {
+            const rng = sceneMulberry32(20260601);
+            const pos = new Float32Array(count * 3), col = new Float32Array(count * 3);
+            const size = new Float32Array(count), phase = new Float32Array(count);
+            const tints = [new THREE.Color(0xffffff), new THREE.Color(0xbfd4ff), new THREE.Color(0xffe8c0)]; // 白/蓝白/暖金
+            for (let i = 0; i < count; i++) {
+                let x, y, z, len;
+                do { x = rng() * 2 - 1; y = rng() * 2 - 1; z = rng() * 2 - 1; len = Math.sqrt(x * x + y * y + z * z); } while (len < 0.0001);
+                x /= len; y /= len; z /= len;
+                if (y < -0.06) y = -y; // 地平线以下镜像到天上
+                if (z > 0) z = -z;     // 集中在玩家前方半球
+                const r = 470 + rng() * 280;
+                pos[i * 3] = x * r; pos[i * 3 + 1] = y * r; pos[i * 3 + 2] = z * r;
+                const u = rng();
+                const c = tints[u < 0.7 ? 0 : (u < 0.88 ? 1 : 2)];
+                col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+                size[i] = rng() < 0.08 ? 2.6 + rng() * 1.8 : 1.1 + rng() * 1.3;
+                phase[i] = rng();
+            }
+            return { pos: pos, col: col, size: size, phase: phase };
+        }
+        function applyStarShell(starsObj, data, count) {
+            const geo = new THREE.BufferGeometry();
+            geo.setAttribute('position', new THREE.BufferAttribute(data.pos.slice(0, count * 3), 3));
+            geo.setAttribute('aColor', new THREE.BufferAttribute(data.col.slice(0, count * 3), 3));
+            geo.setAttribute('aSize', new THREE.BufferAttribute(data.size.slice(0, count), 1));
+            geo.setAttribute('aPhase', new THREE.BufferAttribute(data.phase.slice(0, count), 1));
+            if (starsObj.geometry) starsObj.geometry.dispose();
+            starsObj.geometry = geo;
+        }
+        // 逐星相位错开闪烁 + 柔和圆点（AdditiveBlending 发光感）
+        function buildStarMaterial() {
+            return new THREE.ShaderMaterial({
+                uniforms: {
+                    uTime: { value: 0 },
+                    uPR: { value: renderer.getPixelRatio() },
+                    uTwinkle: { value: 1 }
+                },
+                transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false,
+                vertexShader: `
+                    attribute vec3 aColor;
+                    attribute float aSize;
+                    attribute float aPhase;
+                    uniform float uTime, uPR, uTwinkle;
+                    varying vec3 vColor; varying float vTw;
+                    void main() {
+                        vColor = aColor;
+                        // 逐星相位错开的闪烁（低档可置 uTwinkle=0 静止）
+                        vTw = 1.0 - uTwinkle * (0.5 - 0.5 * sin(uTime * (1.2 + aPhase * 2.4) + aPhase * 40.0));
+                        vec4 mv = modelViewMatrix * vec4(position, 1.0);
+                        gl_PointSize = aSize * uPR * (0.8 + 0.4 * vTw);
+                        gl_Position = projectionMatrix * mv;
+                    }
+                `,
+                fragmentShader: `
+                    varying vec3 vColor; varying float vTw;
+                    void main() {
+                        vec2 pc = gl_PointCoord * 2.0 - 1.0;
+                        float d = length(pc);
+                        float a = smoothstep(1.0, 0.15, d);
+                        a *= a;
+                        gl_FragColor = vec4(vColor * (0.75 + 0.45 * vTw), a);
+                    }
+                `
+            });
+        }
+
+        // 星壳：星点对象升级为闪烁 shader 材质 + 按画质档铺点（保留原 0.3 倍视差漂移）
+        const starfieldDome = buildSkyDome(SCENE_PALETTES.starfield);
+        scene.add(starfieldDome);
+        const starShellData = buildStarShellData(STAR_MAX);
+        const stars = new THREE.Points(new THREE.BufferGeometry(), buildStarMaterial());
         scene.add(stars);
+
+        // ---------- SCENE FX 主控（抖音精简版：仅星空可选，云海/黄昏敬请期待） ----------
+        const SCENE_FX = {
+            quality: null,
+            storageGet: sceneStorageGet,
+            storageSet: sceneStorageSet,
+            dome: starfieldDome
+        };
+        SCENE_FX.applyPixelRatio = function () {
+            const base = Math.min(window.devicePixelRatio || 1, 2);
+            renderer.setPixelRatio(base * SCENE_QUALITY[SCENE_FX.quality].pixelScale);
+            if (stars.material.uniforms) stars.material.uniforms.uPR.value = renderer.getPixelRatio();
+        };
+        SCENE_FX.setQuality = function (tier) {
+            try {
+                if (!SCENE_QUALITY[tier]) tier = 'low';
+                SCENE_FX.quality = tier;
+                sceneStorageSet('tg_quality', tier);
+                SCENE_FX.applyPixelRatio();
+                // 星壳按档位取前缀（同流裁剪不重排）
+                applyStarShell(stars, starShellData, SCENE_QUALITY[tier].stars);
+            } catch (err) { console.warn('画质切换失败:', err); }
+        };
+        // 初始化：手机端默认低档省电；读档回落
+        {
+            const saved = sceneStorageGet('tg_quality');
+            SCENE_FX.quality = SCENE_QUALITY[saved] ? saved : 'low';
+            SCENE_FX.setQuality(SCENE_FX.quality);
+            ui.setSettingsQuality(SCENE_FX.quality);
+        }
 
         const gameState = {
             // 速度系统
@@ -2491,6 +2679,34 @@ let nextDownwardAirflowDistance = 0;
                     break;
                 case 'galleryNext':
                     if (phase === 'up') gallery.nextObstacle();
+                    break;
+                case 'settings':
+                    if (phase === 'up') ui.showScreen('settings');
+                    break;
+                case 'settingsBack':
+                    // 设置返回：游戏中（暂停态）回暂停界面，否则回主菜单
+                    if (phase === 'up') {
+                        if (gameState.isPlaying && gameState.isPaused) ui.showScreen('pause');
+                        else ui.showScreen('menu');
+                    }
+                    break;
+                case 'sceneStar':
+                    // 仅星空可选（云海/黄昏敬请期待）
+                    if (phase === 'up') { sceneStorageSet('tg_scene', 'starfield'); ui.toast('星空场景已选用'); }
+                    break;
+                case 'sceneCloud':
+                case 'sceneDusk':
+                    // 敬请期待场景：按钮为禁用态，此处兜底提示
+                    if (phase === 'up') ui.toast('新场景敬请期待');
+                    break;
+                case 'qHigh':
+                case 'qMedium':
+                case 'qLow':
+                    if (phase === 'up') {
+                        const tier = id === 'qHigh' ? 'high' : (id === 'qMedium' ? 'medium' : 'low');
+                        SCENE_FX.setQuality(tier);
+                        ui.setSettingsQuality(tier);
+                    }
                     break;
                 case 'pause':
                     // 只有在游戏进行中且不在倒计时期间才能暂停/继续
@@ -4452,6 +4668,11 @@ let nextDownwardAirflowDistance = 0;
 
         function animate(currentTime) {
             requestAnimationFrame(animate);
+
+            // 场景动效时间推进（星闪/银河云絮全部在着色器内完成）
+            const sceneTime = currentTime / 1000;
+            if (starfieldDome.material.uniforms) starfieldDome.material.uniforms.uTime.value = sceneTime;
+            if (stars.material.uniforms) stars.material.uniforms.uTime.value = sceneTime;
 
             updateGame(currentTime);
 

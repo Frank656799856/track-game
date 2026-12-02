@@ -56,6 +56,7 @@ let countdownValue = 3;
 let countdownStart = 0;
 let toastMsg = '';
 let toastStart = 0;
+let settingsQuality = 'low';     // 设置界面画质高亮（main.js 初始化与切换时同步）
 let buttonHandler = null;
 let pressedId = null;
 let galleryDrawer = null;        // 图鉴界面由 gallery.js 注入绘制函数
@@ -241,7 +242,8 @@ function drawMenu() {
     // 联机大厅按钮保留隐藏（与原版 display:none 一致），不参与绘制与命中
     menuButton('start', '开始游戏', centerX, y); y += 70;
     menuButton('gallery', '障碍物图鉴', centerX, y); y += 70;
-    menuButton('fullscreen', '全屏模式', centerX, y);
+    menuButton('fullscreen', '全屏模式', centerX, y); y += 70;
+    menuButton('settings', '游戏设置', centerX, y);
     // 操作说明（触屏语义）
     const hintY = Math.min(y + 110, H() - 80);
     drawText('左右滑动 切换轨道', W() / 2, hintY, { size: 12, color: C.white, alpha: 0.6, align: 'center' });
@@ -255,9 +257,81 @@ function drawPause() {
     drawText('游戏暂停', W() / 2, H() * 0.26,
         { size: Math.min(56, Math.round(W() * 0.15)), color: C.yellow, glow: C.yellow, glowBlur: 20, align: 'center' });
     const centerX = W() / 2;
-    let y = H() * 0.42;
+    let y = H() * 0.38;
     menuButton('resume', '继续游戏', centerX, y); y += 70;
+    menuButton('settings', '游戏设置', centerX, y); y += 70;
     menuButton('quit', '返回主菜单', centerX, y);
+}
+
+// 设置界面（场景氛围 + 画质档）：仅星空可选，云海/黄昏敬请期待置灰禁用
+function drawSettings() {
+    ctx.fillStyle = 'rgba(10, 10, 26, 0.92)';
+    ctx.fillRect(0, 0, W(), H());
+    drawText('游戏设置', W() / 2, H() * 0.14,
+        { size: Math.min(42, Math.round(W() * 0.11)), color: C.cyan, glow: C.cyan, glowBlur: 20, align: 'center' });
+    const centerX = W() / 2;
+    const bw = Math.min(110, (W() - 40 - 24) / 3), bh = 48, gap = 12;
+    // 场景氛围行：星空（当前）+ 云海/黄昏（敬请期待）
+    drawText('场景氛围', centerX, H() * 0.26, { size: 15, color: C.green, alpha: 0.9, align: 'center' });
+    const scenes = [
+        { id: 'sceneStar',  label: '星空', sub: '',        active: true,  disabled: false },
+        { id: 'sceneCloud', label: '云海', sub: '敬请期待', active: false, disabled: true },
+        { id: 'sceneDusk',  label: '黄昏', sub: '敬请期待', active: false, disabled: true }
+    ];
+    const totalW = scenes.length * bw + (scenes.length - 1) * gap;
+    let bx = centerX - totalW / 2;
+    const sceneY = H() * 0.30;
+    for (const s of scenes) {
+        registerButton({
+            id: s.id, x: bx, y: sceneY, w: bw, h: bh, r: 24,
+            label: s.sub ? (s.label + '·' + s.sub) : s.label,
+            size: s.sub ? 12 : 16, disabled: s.disabled,
+            textColor: s.active ? C.gold : C.white,
+            grad: s.active ? [C.btnBlue1, C.btnBlue2] : undefined,
+            glowColor: s.active ? 'rgba(255, 215, 0, 0.45)' : undefined
+        });
+        // 当前场景金色描边高亮
+        if (s.active) {
+            ctx.save();
+            setGlow(C.gold, 8);
+            ctx.strokeStyle = C.gold;
+            ctx.lineWidth = 2;
+            roundRectPath(bx, sceneY, bw, bh, 24);
+            ctx.stroke();
+            ctx.restore();
+        }
+        bx += bw + gap;
+    }
+    // 画质行：高/中/低（手机建议低档省电）
+    const qLabelY = sceneY + bh + 36;
+    drawText('画质（手机建议低档省电）', centerX, qLabelY, { size: 15, color: C.green, alpha: 0.9, align: 'center' });
+    const qualities = [
+        { id: 'qHigh',   label: '高', tier: 'high' },
+        { id: 'qMedium', label: '中', tier: 'medium' },
+        { id: 'qLow',    label: '低', tier: 'low' }
+    ];
+    const qY = qLabelY + 18;
+    let qx = centerX - totalW / 2;
+    for (const q of qualities) {
+        const active = settingsQuality === q.tier;
+        registerButton({
+            id: q.id, x: qx, y: qY, w: bw, h: bh, r: 24,
+            label: q.label, size: 16,
+            textColor: active ? C.gold : C.white,
+            glowColor: active ? 'rgba(255, 215, 0, 0.45)' : undefined
+        });
+        if (active) {
+            ctx.save();
+            setGlow(C.gold, 8);
+            ctx.strokeStyle = C.gold;
+            ctx.lineWidth = 2;
+            roundRectPath(qx, qY, bw, bh, 24);
+            ctx.stroke();
+            ctx.restore();
+        }
+        qx += bw + gap;
+    }
+    menuButton('settingsBack', '返 回', centerX, qY + bh + 34);
 }
 
 function drawGameover() {
@@ -415,6 +489,7 @@ function draw(time) {
         case 'loading': drawLoading(time); break;
         case 'menu': drawMenu(); break;
         case 'pause': drawPause(); break;
+        case 'settings': drawSettings(); break;
         case 'gameover': drawGameover(); break;
         case 'countdown': drawCountdown(time); break;
         case 'gallery': if (galleryDrawer) galleryDrawer(ctx, W(), H(), galleryApi); break;
@@ -517,6 +592,9 @@ ui.toast = function (msg) {
     toastMsg = msg;
     toastStart = Date.now();
 };
+
+// 设置界面画质高亮同步（main.js 初始化/切换画质时调用）
+ui.setSettingsQuality = function (q) { settingsQuality = q; };
 
 ui.setButtonHandler = function (fn) { buttonHandler = fn; };
 ui.setGalleryDrawer = function (fn) { galleryDrawer = fn; };
