@@ -275,8 +275,8 @@ function drawSettings() {
     drawText('场景氛围', centerX, H() * 0.26, { size: 15, color: C.green, alpha: 0.9, align: 'center' });
     const scenes = [
         { id: 'sceneStar',  label: '星空', sub: '',        active: true,  disabled: false },
-        { id: 'sceneCloud', label: '云海', sub: '敬请期待', active: false, disabled: true },
-        { id: 'sceneDusk',  label: '黄昏', sub: '敬请期待', active: false, disabled: true }
+        { id: 'sceneCloud', label: '敬请期待', sub: '', active: false, disabled: true },
+        { id: 'sceneDusk',  label: '敬请期待', sub: '', active: false, disabled: true }
     ];
     const totalW = scenes.length * bw + (scenes.length - 1) * gap;
     let bx = centerX - totalW / 2;
